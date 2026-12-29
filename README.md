@@ -1,0 +1,22 @@
+# Mahdi's corner shop
+
+A portfolio as a pixel-art shop. Projects come out of a vending machine, the about page is an AI model card, and checkout prints a receipt.
+
+```
+npm install
+npm run dev
+```
+
+| To change | Edit |
+|---|---|
+| Jobs, skills, links, jokes | `content/profile.ts` |
+| Projects | `content/projects.ts` |
+| Project numbers, charts and screenshots | `content/details.ts`, images in `public/projects` |
+| Long explanations, code excerpts and lessons | `content/deep.ts` |
+| "Try it yourself" demos | `components/demos`, `lib/demos` |
+| The 3D shop | `lib/shop3d/world.ts` (what is in it), `lib/shop3d/engine.ts` (camera and clicks) |
+| Interface text | `content/dictionary.ts` |
+
+Text exists in English and French, and the build fails if one is missing. A project without a `story` shows as "Restocking soon".
+
+After changing the resume, run `npm run build` and `npm start`, then `npm run resume` in a second terminal to refresh the two PDFs.

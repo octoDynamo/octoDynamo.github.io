@@ -10,17 +10,10 @@ const nextConfig: NextConfig = {
     },
   },
   experimental: { globalNotFound: true },
-  async redirects() {
-    return [
-      {
-        source: "/",
-        has: [{ type: "header", key: "accept-language", value: "fr.*" }],
-        destination: "/fr",
-        permanent: false,
-      },
-      { source: "/", destination: "/en", permanent: false },
-    ];
-  },
+  // Plain files in out/, for GitHub Pages. It has no server to resize images.
+  output: "export",
+  trailingSlash: true,
+  images: { unoptimized: true },
 };
 
 export default nextConfig;

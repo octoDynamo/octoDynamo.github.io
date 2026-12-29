@@ -20,3 +20,7 @@ npm run dev
 Text exists in English and French, and the build fails if one is missing. A project without a `story` shows as "Restocking soon".
 
 After changing the resume, run `npm run build` and `npm start`, then `npm run resume` in a second terminal to refresh the two PDFs.
+
+## Publishing
+
+Each push to `main` builds the site and publishes it on GitHub Pages (`.github/workflows/pages.yml`). It needs two settings on GitHub: the repository is named `octoDynamo.github.io`, and **Settings > Pages > Source** is **GitHub Actions**.

@@ -3,7 +3,7 @@ import type { Pack } from "@/lib/art";
 import { deep, type Deep } from "./deep";
 import { details, type Detail } from "./details";
 
-export const codes = ["A1", "A2", "A3", "B1", "B2", "B3", "C1", "C2", "C3", "D1", "D2"] as const;
+export const codes = ["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10", "P11"] as const;
 export type Code = (typeof codes)[number];
 
 export type Project = Detail & Deep & {
@@ -24,7 +24,7 @@ const gh = (repo: string) => `https://github.com/octoDynamo/${repo}`;
 
 const stock: Project[] = [
   {
-    code: "A3",
+    code: "P3",
     slug: "mailwriter",
     name: { en: "MailWriter", fr: "MailWriter" },
     pitch: {
@@ -54,7 +54,7 @@ const stock: Project[] = [
     },
   },
   {
-    code: "B1",
+    code: "P4",
     slug: "flouss",
     name: { en: "Flouss", fr: "Flouss" },
     pitch: {
@@ -85,7 +85,7 @@ const stock: Project[] = [
     },
   },
   {
-    code: "A1",
+    code: "P1",
     slug: "grc-ai-analyzer",
     name: { en: "GRC AI Analyzer", fr: "GRC AI Analyzer" },
     pitch: {
@@ -127,7 +127,7 @@ const stock: Project[] = [
     },
   },
   {
-    code: "A2",
+    code: "P2",
     slug: "ra3d-browser",
     name: { en: "ra3d browser", fr: "Navigateur ra3d" },
     pitch: {
@@ -169,7 +169,7 @@ const stock: Project[] = [
     },
   },
   {
-    code: "B3",
+    code: "P6",
     slug: "iam-platform",
     name: { en: "IAM platform", fr: "Plateforme IAM" },
     pitch: {
@@ -210,7 +210,7 @@ const stock: Project[] = [
     },
   },
   {
-    code: "B2",
+    code: "P5",
     slug: "multi-agent-assistant",
     name: { en: "Multi-agent AI", fr: "IA multi-agent" },
     pitch: {
@@ -242,7 +242,7 @@ const stock: Project[] = [
     },
   },
   {
-    code: "D2",
+    code: "P11",
     slug: "chat-server",
     name: { en: "Chat server", fr: "Serveur de chat" },
     pitch: {
@@ -275,7 +275,7 @@ const stock: Project[] = [
     },
   },
   {
-    code: "C1",
+    code: "P7",
     slug: "smart-assistant",
     name: { en: "SmartAssistant", fr: "SmartAssistant" },
     pitch: {
@@ -313,7 +313,7 @@ const stock: Project[] = [
     },
   },
   {
-    code: "D1",
+    code: "P10",
     slug: "blockchain-in-c",
     name: { en: "Blockchain in C", fr: "Blockchain en C" },
     pitch: {
@@ -355,7 +355,7 @@ const stock: Project[] = [
     },
   },
   {
-    code: "C2",
+    code: "P8",
     slug: "scheduling-simulator",
     name: { en: "CPU scheduler", fr: "Ordonnanceur CPU" },
     pitch: {
@@ -390,7 +390,7 @@ const stock: Project[] = [
     },
   },
   {
-    code: "C3",
+    code: "P9",
     slug: "antivirus-firewall",
     name: { en: "Antivirus & firewall", fr: "Antivirus & pare-feu" },
     pitch: {

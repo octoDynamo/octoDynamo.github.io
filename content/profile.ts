@@ -155,19 +155,3 @@ export const spoken: { name: Text; level: Text }[] = [
   { name: { en: "French", fr: "Français" }, level: { en: "C1", fr: "C1" } },
   { name: { en: "English", fr: "Anglais" }, level: { en: "C1", fr: "C1" } },
 ];
-
-/** Jokes, not facts. Edit freely. */
-export const limitations: Text[] = [
-  {
-    en: "Had too many tabs open, so built a browser without a tab bar.",
-    fr: "Avait trop d'onglets ouverts : a donc créé un navigateur sans barre d'onglets.",
-  },
-  {
-    en: "Asks who has access to what, including at dinner.",
-    fr: "Demande qui a accès à quoi, même à table.",
-  },
-  {
-    en: "Turned a simple portfolio into a supermarket.",
-    fr: "A transformé un simple portfolio en supérette.",
-  },
-];

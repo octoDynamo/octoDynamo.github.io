@@ -55,8 +55,8 @@ export function receiptLines(
   ];
 }
 
-/** Draws the receipt on a canvas and saves it as a PNG. */
-export async function downloadReceipt(lines: Line[], qr: string[], d: Dictionary, font: string) {
+/** Draws the receipt on a canvas. */
+export async function drawReceipt(lines: Line[], qr: string[], d: Dictionary, font: string) {
   const scale = 2;
   const width = 360;
   const lh = 22;
@@ -69,7 +69,7 @@ export async function downloadReceipt(lines: Line[], qr: string[], d: Dictionary
   canvas.width = width * scale;
   canvas.height = height * scale;
   const c = canvas.getContext("2d");
-  if (!c) return;
+  if (!c) return null;
   c.scale(scale, scale);
   c.fillStyle = "#fffdf5";
   c.fillRect(0, 0, width, height);
@@ -114,6 +114,10 @@ export async function downloadReceipt(lines: Line[], qr: string[], d: Dictionary
   c.fillText(d.receipt.scan, width / 2, y);
   c.fillText(d.receipt.bye, width / 2, y + lh);
 
+  return canvas;
+}
+
+export async function saveReceipt(canvas: HTMLCanvasElement) {
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done));
   if (!blob) return;
   const url = URL.createObjectURL(blob);

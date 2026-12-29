@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { cashierArt, catArt } from "@/lib/art";
+import { snacks } from "@/content/personal";
 import { projects, type Code } from "@/content/projects";
+import { bake } from "./bake";
 import {
   bricks, checker, dice, drawPack, facade, metal, paint, paths, planks, plant, shopWall, sky, slabs, speckle, stripes, texture, voxels,
 } from "./pixels";
@@ -11,14 +13,20 @@ type Mat = THREE.Material | THREE.Material[];
 const INK = "#1b1433";
 
 /** Builds the street and the shop. One unit is one metre; the shop front stands at z = 0. */
-/** Distance between two rows in the vending machine. */
-export const ROW = 0.285;
+/** Distance between two rows, and two columns, in the vending machine. */
+export const ROW = 0.23;
+export const COL = 0.225;
 
-export function buildWorld(scene: THREE.Scene, signs: Signs, font: string) {
+export function buildWorld(scene: THREE.Scene, signs: Signs, font: string, light: boolean) {
   const lambert = (map: THREE.Texture, extra: THREE.MeshLambertMaterialParameters = {}) =>
     new THREE.MeshLambertMaterial({ map, ...extra });
-  const plain = (color: string) => new THREE.MeshLambertMaterial({ color });
-  const glow = (color: string) => new THREE.MeshBasicMaterial({ color });
+  /** One material per colour, so that things of the same colour can be drawn together. */
+  const once = <T,>(make: (color: string) => T) => {
+    const made = new Map<string, T>();
+    return (color: string) => made.get(color) ?? made.set(color, make(color)).get(color)!;
+  };
+  const plain = once((color) => new THREE.MeshLambertMaterial({ color }));
+  const glow = once((color) => new THREE.MeshBasicMaterial({ color }));
   const lit = (map: THREE.Texture, extra: THREE.MeshBasicMaterialParameters = {}) => new THREE.MeshBasicMaterial({ map, ...extra });
 
   /** A box whose texture keeps its size in metres on every side. */
@@ -83,7 +91,11 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string) {
   const packs = new Map(
     projects.map((p) => [p.code, paint(16, 20, (c) => drawPack(c, p.pack))] as const),
   );
-  const packShape = (code: Code, height: number) => voxels(packs.get(code)!, height, height * 0.28);
+  const shapes = new Map<string, THREE.BufferGeometry>();
+  const packShape = (code: Code, height: number) => {
+    const key = `${code} ${height}`;
+    return shapes.get(key) ?? shapes.set(key, voxels(packs.get(code)!, height, height * 0.28)).get(key)!;
+  };
 
   // ---------------------------------------------------------------- street
   const street = new THREE.Group();
@@ -175,10 +187,11 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string) {
   const sign = group(front, 0, 3.78, 0.2);
   box(sign, [5.2, 1.04, 0.16], [0, 0, 0], ink);
   plane(sign, 5, 1, [0, 0, 0.09], lit(signMap));
-  const bulbs: THREE.Mesh[] = [];
+  // Four sets of bulbs that take turns
+  const bulbs = [0, 1, 2, 3].map(() => group(sign, 0, 0, 0));
   const bulbOn = glow("#fff3b0");
   const bulbOff = glow("#c98a2b");
-  for (let i = 0; i <= 16; i++) for (const y of [0.52, -0.52]) bulbs.push(box(sign, [0.08, 0.08, 0.08], [-2.56 + i * 0.32, y, 0.1], bulbOn));
+  for (let i = 0; i <= 16; i++) for (const y of [0.52, -0.52]) box(bulbs[(i * 2 + (y > 0 ? 0 : 1)) % 4], [0.08, 0.08, 0.08], [-2.56 + i * 0.32, y, 0.1], bulbOn);
   // Awning: a slope of cloth and a scalloped edge
   const cloth = lambert(texture(64, 32, stripes), { side: THREE.DoubleSide });
   const awning = plane(front, W * 2 + 0.3, 1.25, [0, 2.86, 0.58], cloth, [11, 1]);
@@ -355,27 +368,27 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string) {
   plane(machine, 0.92, 0.36, [-0.16, 0.3, 0.106], glow("#2a2147"));
   const coil = new THREE.TorusGeometry(0.1, 0.008, 4, 10);
   const steel = plain("#c5cbd9");
-  const slots = new Map<Code, THREE.Mesh>();
-  projects.forEach((p, i) => {
-    const x = -0.46 + (i % 3) * 0.3;
-    const y = 1.5 - Math.floor(i / 3) * ROW;
-    const g = packShape(p.code, 0.225);
+  const slots = new Map<string, THREE.Mesh>();
+  snacks.forEach((p, i) => {
+    const x = -0.16 + ((i % 4) - 1.5) * COL;
+    const y = 1.585 - Math.floor(i / 4) * ROW;
+    const g = voxels(paint(16, 20, (c) => drawPack(c, p.pack)), 0.18, 0.05);
     figure(machine, g, [x, y, 0.15]);
     const m = figure(machine, g, [x, y, 0.27]);
-    m.userData.target = `product:${p.code}`;
+    m.userData.target = `snack:${p.code}`;
     slots.set(p.code, m);
     const c = new THREE.Mesh(coil, steel);
-    c.position.set(x, y + 0.03, 0.36);
-    c.scale.setScalar(0.42);
+    c.position.set(x, y + 0.025, 0.36);
+    c.scale.setScalar(0.34);
     machine.add(c);
     // Price tag with the code
-    plane(machine, 0.14, 0.055, [x, y - 0.02, 0.403], lit(texture(28, 11, (cc, w, h) => {
+    plane(machine, 0.12, 0.047, [x, y - 0.02, 0.403], lit(texture(28, 11, (cc, w, h) => {
       cc.fillStyle = "#ffcb3d";
       cc.fillRect(0, 0, w, h);
       text(cc, p.code, w / 2, h / 2 + 1, 12, INK, w);
     })));
   });
-  for (let i = 0; i < 4; i++) box(machine, [0.92, 0.04, 0.28], [-0.16, 1.48 - i * ROW, 0.25], steel);
+  for (let i = 0; i < 5; i++) box(machine, [0.92, 0.035, 0.28], [-0.16, 1.567 - i * ROW, 0.25], steel);
   plane(machine, 0.92, 1.18, [-0.16, 1.2, 0.398], new THREE.MeshBasicMaterial({
     map: texture(32, 40, (c, w, h) => {
       c.clearRect(0, 0, w, h);
@@ -403,7 +416,7 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string) {
     c.fillStyle = "#10251c";
     c.fillRect(3, 6, 26, 14);
     text(c, "CODE?", 16, 14, 11, "#6dffb0", 24);
-    ["A", "1", "B", "2", "C", "3", "D"].forEach((k, i) => {
+    ["A", "1", "B", "2", "C", "3", "D", "4"].forEach((k, i) => {
       const x = 6 + (i % 2) * 12;
       const y = 22 + Math.floor(i / 2) * 9;
       c.fillStyle = "#fff3d6";
@@ -552,7 +565,7 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string) {
   plane(fridge, 1.3, 1.7, [0, 1.2, 0.31], glow("#9fe0ff"));
   for (let l = 0; l < 3; l++) {
     box(fridge, [1.3, 0.03, 0.1], [0, 0.4 + l * 0.55, 0.36], steel);
-    for (let k = 0; k < 4; k++) figure(fridge, packShape(k % 2 ? "B2" : "C2", 0.42), [-0.48 + k * 0.32, 0.42 + l * 0.55, 0.38]);
+    for (let k = 0; k < 4; k++) figure(fridge, packShape(k % 2 ? "P5" : "P8", 0.42), [-0.48 + k * 0.32, 0.42 + l * 0.55, 0.38]);
   }
   potted(room, -4.5, -6.9, 1.3);
   potted(room, 4.5, -0.9, 1.2);
@@ -561,20 +574,20 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string) {
   crate(room, 3.3, 0, -1.1, "#d8293f", "#f0563f", -0.1);
 
   // ---------------------------------------------------------------- light
-  scene.add(new THREE.HemisphereLight("#e4f3ff", "#a08a7a", 1.7));
+  scene.add(new THREE.HemisphereLight("#e4f3ff", "#a08a7a", light ? 2.1 : 1.7));
   const sun = new THREE.DirectionalLight("#fff0cf", 2.6);
   sun.position.set(-7, 11, 11);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.setScalar(light ? 1024 : 2048);
   Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 11, bottom: -7, near: 1, far: 40 });
   sun.shadow.bias = -0.0008;
   sun.shadow.normalBias = 0.03;
   scene.add(sun);
-  const inside = new THREE.SpotLight("#ffe2ae", 60, 14, 1.35, 0.7, 1.6);
+  const inside = new THREE.SpotLight("#ffe2ae", light ? 80 : 60, 14, 1.35, 0.7, 1.6);
   inside.position.set(0, 3.25, -3.6);
   inside.target.position.set(0, 0, -4.4);
   inside.castShadow = true;
-  inside.shadow.mapSize.set(1024, 1024);
+  inside.shadow.mapSize.setScalar(light ? 512 : 1024);
   inside.shadow.bias = -0.002;
   inside.shadow.normalBias = 0.03;
   scene.add(inside, inside.target);
@@ -585,10 +598,15 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string) {
     [3.9, 1.4, -6.7, "#8fdcff", 3],
     [3, 2.3, -3.2, "#ffe0b0", 5],
   ] as const) {
+    if (light) break; // too much work for a phone
     const p = new THREE.PointLight(color, power, 7, 1.7);
     p.position.set(x, y, z);
     scene.add(p);
   }
 
-  return { hinge, board, machine, slots, belt, beltMap, packShape, solid, bulbs, bulbOn, bulbOff, cat, cashier, palms };
+  // Everything that stands still becomes a few big meshes
+  const moving = new Set<THREE.Object3D>([hinge, board, sign, ...bulbs, cat, cashier, ...palms, belt, paper]);
+  for (const part of [...palms, ...bulbs, board, hinge, sign, machine, shelves, label, till, street, front, room]) bake(part, moving);
+
+  return { hinge, board, machine, slots, belt, beltMap, packShape, solid, bulbs, bulbOn, bulbOff, cat, cashier, palms, printer, paper };
 }

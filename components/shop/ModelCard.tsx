@@ -1,22 +1,6 @@
 import { dictionaries } from "@/content/dictionary";
-import { certifications, education, jobs, limitations, profile, skills, spoken } from "@/content/profile";
+import { certifications, education, jobs, profile, skills } from "@/content/profile";
 import type { Lang } from "@/lib/i18n";
-
-export function ModelCard({ lang }: { lang: Lang }) {
-  const d = dictionaries[lang];
-  return (
-    <section id="about" className="band about">
-      <div className="backdrop" aria-hidden />
-      <div className="inner">
-        <div className="signboard">
-          <h2>{d.cardTitle}</h2>
-          <p>{d.cardIntro}</p>
-        </div>
-        <ModelCardBody lang={lang} />
-      </div>
-    </section>
-  );
-}
 
 export function ModelCardBody({ lang }: { lang: Lang }) {
   const d = dictionaries[lang];
@@ -47,14 +31,8 @@ export function ModelCardBody({ lang }: { lang: Lang }) {
             ))}
             <h3>{d.evaluations}</h3>
             <dl>
-              {certifications.map((c) => (
+              {certifications.filter((c) => c.name !== "TryHackMe").map((c) => (
                 <div key={c.name}><dt>{c.name}</dt><dd>{c.result[lang]}</dd></div>
-              ))}
-            </dl>
-            <h3>{d.inputLanguages}</h3>
-            <dl>
-              {spoken.map((s) => (
-                <div key={s.name.en}><dt>{s.name[lang]}</dt><dd>{s.level[lang]}</dd></div>
               ))}
             </dl>
           </div>
@@ -65,10 +43,6 @@ export function ModelCardBody({ lang }: { lang: Lang }) {
                 <div key={s.label.en}><dt>{s.label[lang]}</dt><dd>{s.items.join(", ")}</dd></div>
               ))}
             </dl>
-          </div>
-          <div className="limits">
-            <h3>{d.limits}</h3>
-            <ul>{limitations.map((l) => <li key={l.en}>{l[lang]}</li>)}</ul>
           </div>
         </div>
     </div>

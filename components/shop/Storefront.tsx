@@ -16,7 +16,7 @@ export function Storefront({ lang, qr }: { lang: Lang; qr: string[] }) {
         </div>
         <div>
           <p>
-            <a className="btn red" href="#shop" data-enter>{d.enter}</a>
+            <button type="button" className="btn red" data-enter>{d.enter}</button>
             <Link className="btn green" href={`/${lang}/resume`}>{d.express}</Link>
           </p>
           <p className="hint">{d.expressHint}</p>

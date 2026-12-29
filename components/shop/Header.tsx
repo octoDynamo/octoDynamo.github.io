@@ -4,24 +4,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { dictionaries } from "@/content/dictionary";
 import type { Lang } from "@/lib/i18n";
-import { useCart } from "@/lib/cart";
 import { toggleSound, useSound } from "@/lib/sound";
 
 export function Header({ lang }: { lang: Lang }) {
   const d = dictionaries[lang];
   const other: Lang = lang === "en" ? "fr" : "en";
   const path = usePathname().replace(/^\/(en|fr)/, `/${other}`);
-  const count = useCart().length;
   const sound = useSound();
   return (
     <header className="top">
       <nav>
         <Link className="brand" href={`/${lang}`}>Mahdi</Link>
-        <Link className="wide" href={`/${lang}#shop`}>{d.shop}</Link>
-        <Link className="wide" href={`/${lang}#about`}>{d.about}</Link>
-        <Link href={`/${lang}#checkout`}>
-          {d.checkout} <b className="count">{count}</b>
-        </Link>
+        <Link href={`/${lang}`}>{d.market}</Link>
         <Link href={`/${lang}/resume`}>{d.resume}</Link>
         <span className="gap" />
         <button type="button" onClick={toggleSound} aria-pressed={sound} aria-label={d.sound} title={sound ? d.soundOn : d.soundOff}>

@@ -1,6 +1,6 @@
 # Mahdi's corner shop
 
-A portfolio as a pixel-art shop. Projects come out of a vending machine, the about page is an AI model card, and checkout prints a receipt.
+A portfolio as a pixel-art shop. Projects stand on the shelves, the vending machine sells soft skills and hobbies, an AI model card says who I am, and the cashier prints a receipt. On a phone, turn and tilt it to look around.
 
 ```
 npm install
@@ -9,7 +9,8 @@ npm run dev
 
 | To change | Edit |
 |---|---|
-| Jobs, skills, links, jokes | `content/profile.ts` |
+| Jobs, skills, links | `content/profile.ts` |
+| Soft skills, languages, hobbies, jokes | `content/personal.ts` |
 | Projects | `content/projects.ts` |
 | Project numbers, charts and screenshots | `content/details.ts`, images in `public/projects` |
 | Long explanations, code excerpts and lessons | `content/deep.ts` |

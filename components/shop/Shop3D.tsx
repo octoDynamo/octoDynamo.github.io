@@ -3,72 +3,103 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { dictionaries } from "@/content/dictionary";
+import { groups, snacks, type Group } from "@/content/personal";
 import { byCode, projects, type Code, type Project } from "@/content/projects";
 import { cart, useCart } from "@/lib/cart";
 import type { Lang } from "@/lib/i18n";
 import type { Shop, Station, Target } from "@/lib/shop3d/engine";
 import { play } from "@/lib/sound";
-import { CheckoutDesk } from "./Checkout";
+import { askTilt, canTilt } from "@/lib/tilt";
 import { Popup } from "./Popup";
 import { ProjectSheet } from "./ProjectSheet";
+import { SnackSheet } from "./SnackSheet";
 import { Sprite } from "./Sprite";
+import { Till } from "./Till";
 
 const stations = ["machine", "label", "shelf", "checkout"] as const;
 
-/** The walk-in shop. Without WebGL the picture of the street stays, and the page below still works. */
+/** The walk-in shop. When a device cannot draw it, a picture and plain buttons open the same windows. */
 export function Shop3D({ lang, qr, label, children }: { lang: Lang; qr: string[]; label: ReactNode; children: ReactNode }) {
   const d = dictionaries[lang];
   const section = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const shop = useRef<Shop | null>(null);
   const [ready, setReady] = useState(false);
+  /** Why there is no 3D shop on this device. */
+  const [flat, setFlat] = useState<string | null>(null);
+  /** Somebody pressed Enter before the shop had loaded. */
+  const [waiting, setWaiting] = useState(false);
+  const [printer, setPrinter] = useState<Shop | null>(null);
+  const [tilt, setTilt] = useState<"none" | "off" | "on">("none");
+  const [snack, setSnack] = useState<{ group: Group; code?: string } | null>(null);
   const [station, setStation] = useState<Station>("street");
   const [arrived, setArrived] = useState(true);
   const [pick, setPick] = useState<Project | null>(null);
   /** The big window over the shop. */
   const [shown, setShown] = useState(false);
   const drop = useRef(0);
+  /** The visitor allowed the motion sensor, maybe before the shop had loaded. */
+  const wanted = useRef(false);
   const basket = useCart();
   const inside = station !== "street";
 
   const go = useCallback((to: Station) => {
-    if (!shop.current) return;
     setStation(to);
     setArrived(false);
     setPick(null);
+    setSnack(null);
     setShown(false);
     clearTimeout(drop.current);
     play(to === "inside" || to === "street" ? "door" : "key");
-    void shop.current.go(to).then(() => {
+    void (shop.current?.go(to) ?? Promise.resolve()).then(() => {
       // Somebody may already be on the way to the next place
       setStation((now) => {
         if (now === to) {
           setArrived(true);
-          // At the machine you first choose a snack
-          setShown(to === "shelf" || to === "label" || to === "checkout");
+          // At the machine you first choose a snack, and at the counter everything happens in the scene
+          setShown(to === "shelf" || to === "label");
         }
         return now;
       });
     });
   }, []);
 
-  const take = useCallback((code: Code, fromMachine: boolean) => {
+  const take = useCallback((code: Code) => {
     const project = byCode(code);
     if (!project) return;
     setPick(project);
     cart.add(code);
-    play(fromMachine ? "drop" : "scan");
+    play("scan");
+    setShown(true);
+  }, []);
+
+  const open = useCallback((group: Group, code?: string) => {
+    setSnack({ group, code });
     clearTimeout(drop.current);
-    if (!fromMachine) return setShown(true);
+    if (!code) return setShown(true);
     shop.current?.vend(code);
-    // Let it fall before you read the pack
+    play("drop");
+    // Let it fall before you read about it
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     drop.current = window.setTimeout(() => setShown(true), calm ? 0 : 1100);
   }, []);
 
-  /** At the card and the till there is nothing else to do, so closing also steps back. */
+  const steer = useCallback(async (on: boolean) => {
+    wanted.current = on && (await askTilt());
+    const yes = (await shop.current?.tilt(wanted.current)) ?? false;
+    setTilt(yes ? "on" : "off");
+  }, []);
+
+  const enter = () => {
+    // The phone may only ask for its motion sensor during a tap
+    if (canTilt() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) void steer(true);
+    if (ready || flat) go("inside");
+    else setWaiting(true);
+  };
+
+  /** At the card there is nothing else to do, so closing also steps back. */
   const closeSheet = () => {
-    if (!pick && station !== "shelf") go("inside");
+    if (station === "label") go("inside");
     else setShown(false);
   };
 
@@ -77,37 +108,57 @@ export function Shop3D({ lang, qr, label, children }: { lang: Lang; qr: string[]
   useEffect(() => {
     onPick.current = (t) => {
       if (t === "door") go(inside ? "street" : "inside");
-      else if (t.startsWith("product:")) take(t.slice(8) as Code, station === "machine");
-      else if (t !== station) go(t as Station);
-      else if (t !== "machine") {
+      else if (t.startsWith("product:")) take(t.slice(8) as Code);
+      else if (t.startsWith("snack:")) {
+        const found = snacks.find((s) => s.code === t.slice(6));
+        if (found) open(found.group, found.code);
+      } else if (t !== station) go(t as Station);
+      else if (t === "shelf" || t === "label") {
         setPick(null);
         setShown(true);
       }
     };
-  }, [go, take, inside, station]);
+  }, [go, take, open, inside, station]);
 
   // Load the 3D part after the page itself
   useEffect(() => {
     let gone = false;
+    const giveUp = (reason: unknown) => {
+      if (gone) return;
+      shop.current?.dispose();
+      shop.current = null;
+      setPrinter(null);
+      setReady(false);
+      setArrived(true);
+      setFlat(reason instanceof Error ? reason.message : String(reason));
+    };
     void (async () => {
       const el = canvas.current;
       if (!el) return;
       try {
-        const [{ createShop }] = await Promise.all([import("@/lib/shop3d/engine")]);
+        const { createShop } = await import("@/lib/shop3d/engine");
         const font = getComputedStyle(document.documentElement).getPropertyValue("--f-pixel");
-        await document.fonts.load(`30px ${font}`);
+        // A slow font must not keep the shop closed
+        await Promise.race([document.fonts.load(`30px ${font}`), new Promise((done) => setTimeout(done, 3000))]);
         if (gone) return;
         const t = dictionaries[lang];
-        shop.current = createShop(el, {
+        const made = createShop(el, {
           signs: { shop: t.signShop, open: t.signOpen, ...t.signs, model: t.modelName, label: t.about },
           font,
           calm: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+          light: window.matchMedia("(pointer: coarse)").matches,
           onPick: (target) => onPick.current(target),
+          onLost: () => giveUp("the graphics chip stopped"),
         });
-        section.current?.querySelectorAll<HTMLElement>("[data-tag]").forEach((tag) => shop.current?.track(tag.dataset.tag!, tag));
+        shop.current = made;
+        await Promise.race([made.warm(), new Promise((done) => setTimeout(done, 8000))]);
+        if (gone || shop.current !== made) return;
+        section.current?.querySelectorAll<HTMLElement>("[data-tag]").forEach((tag) => made.track(tag.dataset.tag!, tag));
+        setPrinter(made);
         setReady(true);
-      } catch {
-        // No WebGL: keep the picture
+        if (wanted.current) void made.tilt(true).then((yes) => setTilt(yes ? "on" : "off"));
+      } catch (reason) {
+        giveUp(reason);
       }
     })();
     return () => {
@@ -116,6 +167,27 @@ export function Shop3D({ lang, qr, label, children }: { lang: Lang; qr: string[]
       shop.current = null;
     };
   }, [lang]);
+
+  // Enter now if somebody already asked to, or if a link leads to one place in the shop
+  useEffect(() => {
+    if (!ready && !flat) return;
+    const at = stations.find((s) => `#${s}` === window.location.hash);
+    if (at) window.history.replaceState(null, "", window.location.pathname);
+    if (!at && !waiting) return;
+    const soon = window.setTimeout(() => {
+      setWaiting(false);
+      go(at ?? "inside");
+    });
+    return () => clearTimeout(soon);
+  }, [ready, flat, waiting, go]);
+
+  // The cashier's words hang above the counter
+  useEffect(() => {
+    const words = section.current?.querySelector<HTMLElement>("[data-tag=cashier]");
+    if (!words) return;
+    shop.current?.track("cashier", words);
+    return () => shop.current?.track("cashier", null);
+  }, [station, arrived, ready]);
 
   // Draw only while the street is on screen or you are inside
   useEffect(() => {
@@ -152,19 +224,15 @@ export function Shop3D({ lang, qr, label, children }: { lang: Lang; qr: string[]
   return (
     <section
       ref={section}
-      className={`front${inside ? " inside" : ""}${ready ? " ready" : ""}`}
+      className={`front${inside ? " inside" : ""}${ready ? " ready" : ""}${flat ? " flat" : ""}`}
       onClickCapture={(e) => {
-        // The big "Enter" button works as a plain link until the 3D shop is ready
-        if (ready && (e.target as HTMLElement).closest("[data-enter]")) {
-          e.preventDefault();
-          go("inside");
-        }
+        if ((e.target as HTMLElement).closest("[data-enter]")) enter();
       }}
     >
       <div className="stage">
         <canvas ref={canvas} aria-hidden />
         <div className={arrived ? "tags" : "tags away"}>
-          <button type="button" data-tag="door" className="tag3d" hidden={inside} onClick={() => go("inside")}>
+          <button type="button" data-tag="door" className="tag3d" hidden={inside} onClick={enter}>
             {d.comeIn}
           </button>
           {stations.map((s) => (
@@ -173,12 +241,16 @@ export function Shop3D({ lang, qr, label, children }: { lang: Lang; qr: string[]
             </button>
           ))}
         </div>
+        {!ready && !flat && <p className="opening" role="status">{waiting ? d.openingSoon : d.opening}</p>}
         {inside && (
-          <nav className="hud" aria-label={d.shop}>
+          <nav className="hud" aria-label={d.market}>
             <button type="button" className="btn red" onClick={() => go("street")}>{d.leave}</button>
             {station !== "inside" && <button type="button" className="btn" onClick={() => go("inside")}>{d.stepBack}</button>}
             {station === "shelf" && arrived && <button type="button" className="btn" onClick={() => setShown(true)}>{d.openAgain}</button>}
-            {station === "inside" && arrived && <p>{d.lookAround}</p>}
+            {ready && inside && canTilt() && (
+              <button type="button" className="btn" aria-pressed={tilt === "on"} onClick={() => void steer(tilt !== "on")}>{tilt === "on" ? d.tiltOn : d.tiltOff}</button>
+            )}
+            {station === "inside" && arrived && <p>{flat ? `${d.flat} (${flat})` : tilt === "on" ? d.lookTilt : d.lookAround}</p>}
             {station === "machine" && arrived && <p>{d.machineHint}</p>}
           </nav>
         )}
@@ -188,28 +260,27 @@ export function Shop3D({ lang, qr, label, children }: { lang: Lang; qr: string[]
           </nav>
         )}
         {station === "machine" && arrived && (
-          <nav className="codes" aria-label={d.machineTitle}>
-            {projects.map((p) => (
-              <button key={p.code} type="button" title={p.name[lang]} aria-label={`${p.code}: ${p.name[lang]}`} aria-pressed={pick?.code === p.code} onClick={() => take(p.code, true)}>
-                {p.code}
-              </button>
-            ))}
+          <nav className="shelfbar" aria-label={d.stations.machine}>
+            {groups.map((g) => <button key={g} type="button" className="btn" onClick={() => open(g)}>{d.snackGroups[g]}</button>)}
           </nav>
         )}
+        {station === "checkout" && arrived && <Till lang={lang} qr={qr} printer={printer} />}
         {shown && inside && (
-          <Popup key={station + (pick?.code ?? "")} label={pick ? pick.name[lang] : d.stations[station as (typeof stations)[number]]} close={d.close} onClose={closeSheet}>
+          <Popup key={station + (pick?.code ?? "")} label={pick ? pick.name[lang] : snack ? d.snackGroups[snack.group] : d.stations[station as (typeof stations)[number]]} close={d.close} onClose={closeSheet}>
             {pick ? (
               <ProjectSheet project={pick} lang={lang}>
-                {station === "shelf" && <button type="button" className="btn" onClick={() => setPick(null)}>{d.putBack}</button>}
+                <button type="button" className="btn" onClick={() => setPick(null)}>{d.putBack}</button>
                 <button type="button" className="btn" onClick={() => go("checkout")}>{d.toCheckout}</button>
               </ProjectSheet>
+            ) : snack ? (
+              <SnackSheet {...snack} lang={lang} />
             ) : station === "shelf" ? (
               <div className="room">
                 <h2>{d.shelfTitle}</h2>
                 <ul className="stock">
                   {projects.map((p) => (
                     <li key={p.code}>
-                      <button type="button" onClick={() => take(p.code, false)}>
+                      <button type="button" onClick={() => take(p.code)}>
                         <Sprite {...p.pack} />
                         <span><b>{p.name[lang]}</b>{p.pitch[lang]}</span>
                       </button>
@@ -217,16 +288,11 @@ export function Shop3D({ lang, qr, label, children }: { lang: Lang; qr: string[]
                   ))}
                 </ul>
               </div>
-            ) : station === "label" ? (
+            ) : (
               <div className="room">
                 <h2>{d.cardTitle}</h2>
                 {label}
                 <p className="actions"><Link className="btn green" href={`/${lang}/resume`}>{d.resume}</Link></p>
-              </div>
-            ) : (
-              <div className="room">
-                <h2>{d.payTitle}</h2>
-                <CheckoutDesk lang={lang} qr={qr} />
               </div>
             )}
           </Popup>

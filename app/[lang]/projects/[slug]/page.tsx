@@ -140,7 +140,7 @@ export default async function Page({ params }: PageProps<"/[lang]/projects/[slug
         <div className="inner">
           {note && <p className="allergy"><b>{d.note}:</b> {note[lang]}</p>}
           <nav className="actions">
-            <Link className="btn" href={`/${lang}#shop`}>{d.back}</Link>
+            <Link className="btn" href={`/${lang}#shelf`}>{d.back}</Link>
             <Link className="btn green" href={`/${lang}/projects/${next.slug}`}>{d.next}: {next.name[lang]}</Link>
           </nav>
         </div>

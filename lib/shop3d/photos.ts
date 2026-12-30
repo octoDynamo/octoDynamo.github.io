@@ -3,9 +3,10 @@ import { paint, speckle, texture } from "./pixels";
 
 /** The three pictures on the right wall. From across the room they are a handful of big pixels; up close they get sharp. */
 
-/** The middle of the row, its size, and the largest a picture can be. One unit is one metre. */
-export const ROW_OF_PHOTOS = { x: 5.06, y: 1.86, z: -2.45, w: 3.1, h: 1.24 };
-const MAX = { w: 0.86, h: 1.06 };
+/** The middle of the row. One unit is one metre. */
+export const ROW_OF_PHOTOS = { x: 5.06, y: 1.95, z: -2.45 };
+/** They hang like in a gallery: all the same height, with the same space in between, in a row this wide at most. */
+const ROW = { w: 2.7, h: 0.66, gap: 0.17, edge: 0.1 };
 /** How many pixels wide a picture is on its way to sharp, and how long each step lasts. */
 const STEPS = [12, 22, 44, 88];
 const PACE = 170;
@@ -55,30 +56,41 @@ export function makePhotos(
   let since = 0;
   let near = false;
 
-  const fit = (f: Frame, ratio: number) => {
-    f.h = Math.min(MAX.h, MAX.w / ratio);
-    f.w = f.h * ratio;
-    f.picture.scale.set(f.w, f.h, 1);
-    f.mount.scale.set(f.w + 0.05, f.h + 0.05, 1);
-    f.edge.scale.set(f.w + 0.14, f.h + 0.14, 1);
-  };
+  /** Width divided by height, for each picture. */
+  const shapes = [0.8, 0.8, 0.8];
+  const row = { w: 0, h: 0 };
+  function hang() {
+    const between = 2 * ROW.gap + 3 * ROW.edge;
+    const h = Math.min(ROW.h, (ROW.w - between) / shapes.reduce((a, b) => a + b));
+    row.w = h * shapes.reduce((a, b) => a + b) + between;
+    row.h = h + ROW.edge;
+    let z = ROW_OF_PHOTOS.z - row.w / 2;
+    frames.forEach((f, i) => {
+      f.h = h;
+      f.w = h * shapes[i];
+      f.group.position.z = z + (f.w + ROW.edge) / 2;
+      z += f.w + ROW.edge + ROW.gap;
+      f.picture.scale.set(f.w, h, 1);
+      f.mount.scale.set(f.w + 0.036, h + 0.036, 1);
+      f.edge.scale.set(f.w + ROW.edge, h + ROW.edge, 1);
+    });
+  }
 
   const frames = [0, 1, 2].map((i): Frame => {
     const group = new THREE.Group();
-    group.position.set(ROW_OF_PHOTOS.x, ROW_OF_PHOTOS.y, ROW_OF_PHOTOS.z + (i - 1) * 1.05);
+    group.position.set(ROW_OF_PHOTOS.x, ROW_OF_PHOTOS.y, ROW_OF_PHOTOS.z);
     group.rotation.y = -Math.PI / 2;
     group.userData.target = `photo:${i}`;
     room.add(group);
-    const edge = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.07), wood);
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.05), wood);
     const mount = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), cream);
-    mount.position.z = 0.037;
+    mount.position.z = 0.027;
     const picture = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: soon, toneMapped: false }));
-    picture.position.z = 0.041;
+    picture.position.z = 0.031;
     group.add(edge, mount, picture);
-    const frame = { group, w: 0, h: 0, looks: [soon], picture, edge, mount };
-    fit(frame, 0.8);
-    return frame;
+    return { group, w: 0, h: 0, looks: [soon], picture, edge, mount };
   });
+  hang();
 
   frames.forEach((f, i) => {
     if (!files[i]) return;
@@ -100,12 +112,15 @@ export function makePhotos(
       sharp.needsUpdate = true;
       f.looks = [...coarse, sharp];
       f.picture.material.map = near ? sharp : coarse[0];
-      fit(f, w / h);
+      shapes[i] = w / h;
+      hang();
     }, () => {}); // A picture that does not load leaves its frame empty
   });
 
   return {
     frames,
+    /** The size of the whole row. */
+    row,
     /** Up close or not. */
     approach(to: boolean, now: number) {
       if (to === near) return;

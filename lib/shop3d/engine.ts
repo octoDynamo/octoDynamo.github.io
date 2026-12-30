@@ -37,7 +37,7 @@ const anchors: Record<string, [number, number, number]> = {
   label: [-3.25, 2.95, -7.8],
   checkout: [3.05, 2.05, -4.5],
   cashier: [1.35, 2.25, -5],
-  photos: [5, 2.62, ROW_OF_PHOTOS.z],
+  photos: [5, 2.5, ROW_OF_PHOTOS.z],
   switch: [SWITCH.x, SWITCH.y + 0.5, SWITCH.z],
 };
 /** These stay at the edge of the screen while they are beside you, so you know there is something there. */
@@ -123,7 +123,7 @@ export function createShop(
       if (ratio < 1) f = 92;
     } else if (s === "photos") {
       const one = photo === null ? null : world.photos.frames[photo];
-      const [w, h] = one ? [one.w + 0.16, one.h + 0.16] : [ROW_OF_PHOTOS.w, ROW_OF_PHOTOS.h];
+      const [w, h] = one ? [one.w + 0.22, one.h + 0.2] : [world.photos.row.w + 0.3, world.photos.row.h + 0.5];
       const half = Math.tan(THREE.MathUtils.degToRad(f / 2));
       // Leave room for the buttons above and below
       const [above, below] = height <= 500 ? [58, 56] : [84, 92];

@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { snacks } from "@/content/personal";
 import type { Code } from "@/content/projects";
-import { buildWorld, COL, ROW, type Signs } from "./world";
+import type { Sound } from "@/lib/sound";
+import { buildWorld, COL, CORNER, ROW, type Signs } from "./world";
 
 export type Station = "street" | "inside" | "machine" | "shelf" | "label" | "checkout";
-export type Target = "door" | Exclude<Station, "street" | "inside"> | `product:${Code}` | `snack:${string}`;
+export type Target = "door" | "cat" | Exclude<Station, "street" | "inside"> | `product:${Code}` | `snack:${string}`;
 
 type Shot = { from: [number, number, number]; to: [number, number, number]; fov: number; look: [number, number] };
 
@@ -20,7 +21,7 @@ const shots: Record<Station, Shot> = {
 
 /** Steps back to see the whole thing: on a wide screen, and on a phone. */
 const pull: Partial<Record<Station, [number, number]>> = {
-  machine: [1.2, 1.75],
+  machine: [1.36, 1.8],
   shelf: [1.3, 2.3],
   label: [1.1, 1.9],
   checkout: [1.15, 1.45],
@@ -28,12 +29,26 @@ const pull: Partial<Record<Station, [number, number]>> = {
 
 const anchors: Record<string, [number, number, number]> = {
   door: [0, 0.62, 0.1],
-  machine: [-3.9, 2.4, -4.2],
+  machine: [-3.9, 2.58, -4.2],
   shelf: [0.15, 2.45, -7.4],
   label: [-3.25, 2.95, -7.8],
   checkout: [3.05, 2.05, -4.5],
-  cashier: [1.75, 2.2, -5],
+  cashier: [1.35, 2.25, -5],
 };
+
+/** Where the cashier goes when you look at something: beside it, facing you. */
+const beside: Partial<Record<Station, { x: number; z: number; face: number }>> = {
+  machine: { x: -3.2, z: -6.7, face: 0.4 },
+  shelf: { x: 2.25, z: -6.95, face: -0.6 },
+  label: { x: -1.7, z: -6.75, face: -0.6 },
+};
+/** Where he goes by himself. */
+const rounds = [
+  { x: 1.2, z: -6.55, face: Math.PI },
+  { x: 0.95, z: -3.5, face: -0.2 },
+  { x: -1.0, z: -6.7, face: Math.PI },
+  { x: -2.75, z: -5.75, face: -1.2 },
+];
 
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 const clamp = THREE.MathUtils.clamp;
@@ -42,7 +57,7 @@ export type Shop = ReturnType<typeof createShop>;
 
 export function createShop(
   canvas: HTMLCanvasElement,
-  opts: { signs: Signs; font: string; calm: boolean; light: boolean; onPick: (t: Target) => void; onLost: () => void },
+  opts: { signs: Signs; font: string; calm: boolean; light: boolean; onPick: (t: Target) => void; onNoise: (name: Sound, side?: number, soon?: number) => void; onLost: () => void },
 ) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
   renderer.shadowMap.enabled = true;
@@ -97,7 +112,9 @@ export function createShop(
     width = Math.max(1, canvas.clientWidth);
     height = Math.max(1, canvas.clientHeight);
     // Fewer, larger pixels: that is the look, and it is also fast.
-    const pixel = (width < 700 ? 1.35 : clamp(width / 760, 1.6, 3)) * relief;
+    // Close to the machine or the counter there is small detail to see.
+    const near = !flight && (station === "machine" || station === "checkout");
+    const pixel = (near ? clamp(width / 1366, 1, 2) : width < 700 ? 1.35 : clamp(width / 1000, 1.25, 2.4)) * relief;
     // A receipt has small print, so then the picture gets sharp
     renderer.setPixelRatio(slip?.near ? Math.min(window.devicePixelRatio, 2) : 1 / pixel);
     renderer.setSize(width, height, false);
@@ -129,7 +146,7 @@ export function createShop(
         if (mat && !Array.isArray(mat) && mat.transparent) continue; // look through glass
         return null;
       }
-      if (station === "street") return found === "door" ? found : null;
+      if (station === "street") return found === "door" || found === "cat" ? found : null;
       if (found === "door") return "door";
       if (found.startsWith("snack:")) return station === "machine" ? (found as Target) : "machine";
       if (found.startsWith("product:")) {
@@ -142,7 +159,7 @@ export function createShop(
       if (found === "machine" && station === "machine") {
         // Beside a snack still counts as that snack
         const p = world.machine.worldToLocal(h.point.clone());
-        const [col, row] = [Math.floor((p.x + 0.61) / COL), Math.floor((1.79 - p.y) / ROW)];
+        const [col, row] = [Math.floor((p.x - CORNER.x) / COL), Math.floor((CORNER.y - p.y) / ROW)];
         const beside = col >= 0 && col < 4 && row >= 0 ? snacks[row * 4 + col] : undefined;
         if (beside) return `snack:${beside.code}`;
       }
@@ -196,7 +213,13 @@ export function createShop(
     spread = 0;
     if (!known || moved > 6 || flight || e.type === "pointercancel") return;
     const t = hit(e.clientX, e.clientY);
-    if (t) opts.onPick(t);
+    if (t === "cat") {
+      world.cat.meow(true);
+      opts.onNoise("meow", -0.2);
+    } else if (t) {
+      if (t === "checkout") world.cashier.wave();
+      opts.onPick(t);
+    }
   };
   const wheel = (e: WheelEvent) => {
     if (station === "street") return; // the page scrolls
@@ -294,6 +317,11 @@ export function createShop(
 
   const v = new THREE.Vector3();
   let slow = 0;
+  /** Seconds until the next meow, horn and footstep. */
+  let purr = 5;
+  let honk = 0;
+  let pace = 0;
+  let round = 0;
   let settled = false;
   const clock = performance.now();
   let last = clock;
@@ -320,6 +348,7 @@ export function createShop(
       if (t >= 1) {
         const { done } = flight;
         flight = null;
+        resize();
         done();
       }
     }
@@ -334,8 +363,27 @@ export function createShop(
 
     if (!opts.calm) {
       world.board.rotation.z = Math.sin(time * 1.6) * 0.035;
-      world.cat.scale.y = 1 + Math.sin(time * 2.2) * 0.018;
-      world.cashier.position.y = 0.88 + Math.round(Math.sin(time * 1.8) * 2) * 0.006;
+      world.cat.update(dt, time);
+      if ((purr -= dt) < 0) {
+        purr = 9 + Math.random() * 12;
+        world.cat.meow();
+        opts.onNoise("meow", clamp(world.cat.root.position.x / 4, -0.7, 0.7));
+      }
+      world.traffic.update(dt, (way, soon) => {
+        opts.onNoise("car", way, soon);
+        if (Math.random() < 0.4) honk = soon * 0.7;
+      });
+      if (honk > 0 && (honk -= dt) <= 0) opts.onNoise("horn", (Math.random() - 0.5) * 0.8);
+      world.cashier.update(dt, time, pos, () => {
+        if (station !== "inside" && station !== "street") return null;
+        const { home, root } = world.cashier;
+        // Every second walk leads back to the counter
+        return root.position.distanceToSquared(v.set(home.x, 0, home.z)) > 0.1 ? home : rounds[round++ % rounds.length];
+      });
+      if (world.cashier.walking() && station !== "street" && (pace -= dt) < 0) {
+        pace = 0.42;
+        opts.onNoise("step");
+      }
       world.beltMap.offset.x = -((time * 0.6) % 1);
       world.palms.forEach((p, i) => (p.rotation.z = Math.sin(time * 0.8 + i) * 0.018));
       const step = Math.floor(time * 3);
@@ -344,15 +392,15 @@ export function createShop(
     for (const f of falling) {
       const t = opts.calm ? 9 : (now - f.start) / 1000;
       const m = f.mesh;
-      if (t < 0.45) m.position.z = 0.27 + (t / 0.45) * 0.05;
+      if (t < 0.45) m.position.z = 0.27 + (t / 0.45) * 0.06;
       else {
         const drop = f.y - 4.9 * (t - 0.45) ** 2 * 1.6;
-        const floor = 0.27;
+        const floor = 0.31;
         if (drop > floor) {
           m.position.y = drop;
           m.rotation.z = (t - 0.45) * 2.6;
         } else {
-          m.position.set(-0.02, 0.265, 0.3);
+          m.position.set(-0.05, 0.305, 0.3);
           m.rotation.z = Math.PI / 2;
         }
       }
@@ -373,7 +421,7 @@ export function createShop(
 
     for (const [name, el] of labels) {
       v.set(...anchors[name]).project(camera);
-      const seen = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
+      const seen = v.z < 1 && (name === "cashier" || Math.abs(v.x) < 1.05) && Math.abs(v.y) < 1.05;
       el.style.visibility = seen ? "visible" : "hidden";
       if (!seen) continue;
       let x = ((v.x + 1) / 2) * width;
@@ -433,6 +481,11 @@ export function createShop(
       const throughDoor = (station === "street") !== (to === "street");
       station = to;
       dropSlip();
+      if (!opts.calm) {
+        const { cashier } = world;
+        cashier.send(beside[to] ?? cashier.home, to !== "inside" && to !== "street");
+        if (to === "inside" || to === "checkout") cashier.wave();
+      }
       // Wherever the phone points now becomes straight ahead
       if (tilt.on) [tilt.yaw0, tilt.pitch0] = [tilt.yaw, tilt.pitch];
       doorGoal = to === "street" ? 0 : throughDoor ? 1 : 0;

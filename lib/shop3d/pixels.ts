@@ -268,13 +268,20 @@ export function drawPack(c: CanvasRenderingContext2D, pack: Pack) {
   icons[pack.icon].forEach((row, y) => [...row].forEach((p, x) => p === "X" && c.fillRect(at[0] + x, at[1] + y, 1, 1)));
 }
 
-export const paths =
-  (art: [string, string][]): Draw =>
-  (c) => {
-    for (const [color, d] of art) {
-      c.fillStyle = color;
-      c.fill(new Path2D(d));
+/** Smooth painted steel: light comes from above, with one bright edge. */
+export const enamel =
+  (base: string): Draw =>
+  (c, w, h) => {
+    c.fillStyle = base;
+    c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 6; i++) {
+      c.fillStyle = i < 3 ? `rgba(255,255,255,${0.1 - i * 0.035})` : `rgba(27,20,51,${(i - 2) * 0.035})`;
+      c.fillRect(0, Math.floor((i * h) / 6), w, Math.ceil(h / 6));
     }
+    c.fillStyle = "#ffffff50";
+    c.fillRect(1, 1, 1, h - 2);
+    c.fillStyle = "#1b143330";
+    c.fillRect(w - 1, 0, 1, h);
   };
 
 /** A potted plant, drawn leaf by leaf. */

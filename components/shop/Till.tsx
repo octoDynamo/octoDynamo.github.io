@@ -32,6 +32,9 @@ export function Till({ lang, qr, printer }: Props) {
     ? d.cashier.printed
     : d.cashier[basket.length === projects.length ? "all" : basket.length > 2 ? "many" : basket.length ? "one" : "hello"];
 
+  // The cashier says it out loud
+  useEffect(() => play("talk"), [line]);
+
   async function print() {
     const lines = receiptLines(basket, visitor, new Date(), lang, d);
     const till = getComputedStyle(document.documentElement).getPropertyValue("--f-till");

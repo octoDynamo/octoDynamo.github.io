@@ -77,6 +77,11 @@ h3 { font-size: 30px; }
 .speech { position: absolute; left: 0; top: 0; visibility: hidden; width: max-content; max-width: min(300px, 74vw); padding: 12px 16px; background: #fff; font-size: 18px; line-height: 1.35; box-shadow: var(--edge); }
 .flatprint { position: absolute; inset: 0; padding: 90px 12px 150px; overflow: auto; background: #1b1433b3; }
 .opening { position: absolute; left: 50%; bottom: 24px; translate: -50%; width: max-content; max-width: calc(100% - 28px); padding: 10px 18px; background: var(--ink); color: #fff; font: 400 23px/1.2 var(--pixel); text-align: center; }
+.soundask { position: absolute; z-index: 3; left: 50%; bottom: max(28px, 9%); translate: -50%; width: min(490px, calc(100% - 48px)); padding: 18px 22px 24px; background: var(--paper); color: var(--ink); text-align: center; box-shadow: var(--edge), 0 0 0 8px var(--yellow), 0 0 0 12px var(--ink); }
+.soundask h2 { font-size: 34px; line-height: 1; }
+.soundask p { margin-top: 8px; font-size: 18px; line-height: 1.35; }
+.soundask .actions { justify-content: center; margin-top: 16px; }
+.hud .btn svg { display: block; }
 .snacks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 8px 32px; }
 .snacks li { display: flex; align-items: center; gap: 20px; padding: 12px 14px; border-bottom: 6px solid #a3abc0; }
 .snacks .picked { background: var(--yellow); }

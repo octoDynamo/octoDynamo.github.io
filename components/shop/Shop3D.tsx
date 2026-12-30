@@ -8,12 +8,13 @@ import { byCode, projects, type Code, type Project } from "@/content/projects";
 import { cart, useCart } from "@/lib/cart";
 import type { Lang } from "@/lib/i18n";
 import type { Shop, Station, Target } from "@/lib/shop3d/engine";
-import { play } from "@/lib/sound";
+import { play, setAmbience } from "@/lib/sound";
 import { happened } from "@/lib/stats";
 import { askTilt, canTilt } from "@/lib/tilt";
 import { Popup } from "./Popup";
 import { ProjectSheet } from "./ProjectSheet";
 import { SnackSheet } from "./SnackSheet";
+import { SoundAsk, SoundButton } from "./Sound";
 import { Sprite } from "./Sprite";
 import { Till } from "./Till";
 
@@ -152,6 +153,7 @@ export function Shop3D({ lang, qr, label, children }: { lang: Lang; qr: string[]
           calm: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
           light: window.matchMedia("(pointer: coarse)").matches,
           onPick: (target) => onPick.current(target),
+          onNoise: play,
           onLost: () => giveUp("the graphics chip stopped"),
         });
         shop.current = made;
@@ -198,11 +200,18 @@ export function Shop3D({ lang, qr, label, children }: { lang: Lang; qr: string[]
     if (!ready || !section.current) return;
     if (inside) {
       shop.current?.run(true);
-      return;
+      setAmbience("inside");
+      return () => setAmbience(null);
     }
-    const seen = new IntersectionObserver(([e]) => shop.current?.run(e.isIntersecting));
+    const seen = new IntersectionObserver(([e]) => {
+      shop.current?.run(e.isIntersecting);
+      setAmbience(e.isIntersecting ? "street" : null);
+    });
     seen.observe(section.current);
-    return () => seen.disconnect();
+    return () => {
+      seen.disconnect();
+      setAmbience(null);
+    };
   }, [ready, inside]);
 
   useEffect(() => shop.current?.setBasket(basket), [basket, ready]);
@@ -246,10 +255,12 @@ export function Shop3D({ lang, qr, label, children }: { lang: Lang; qr: string[]
           ))}
         </div>
         {!ready && !flat && <p className="opening" role="status">{waiting ? d.openingSoon : d.opening}</p>}
+        {ready && !inside && !waiting && <SoundAsk lang={lang} />}
         {inside && (
           <nav className="hud" aria-label={d.market}>
             <button type="button" className="btn red" onClick={() => go("street")}>{d.leave}</button>
             {station !== "inside" && <button type="button" className="btn" onClick={() => go("inside")}>{d.stepBack}</button>}
+            <SoundButton lang={lang} className="btn" />
             {station === "shelf" && arrived && <button type="button" className="btn" onClick={() => setShown(true)}>{d.openAgain}</button>}
             {ready && inside && canTilt() && (
               <button type="button" className="btn" aria-pressed={tilt === "on"} onClick={() => void steer(tilt !== "on")}>{tilt === "on" ? d.tiltOn : d.tiltOff}</button>

@@ -1,10 +1,10 @@
 import * as THREE from "three";
-import { cashierArt, catArt } from "@/lib/art";
 import { snacks } from "@/content/personal";
 import { projects, type Code } from "@/content/projects";
 import { bake } from "./bake";
+import { makeCashier, makeCat, makeTraffic } from "./cast";
 import {
-  bricks, checker, dice, drawPack, facade, metal, paint, paths, planks, plant, shopWall, sky, slabs, speckle, stripes, texture, voxels,
+  bricks, checker, dice, drawPack, enamel, facade, metal, paint, planks, plant, shopWall, sky, slabs, speckle, stripes, texture, voxels,
 } from "./pixels";
 
 export type Signs = { shop: string; open: string; snacks: string; checkout: string; model: string; label: string };
@@ -14,8 +14,10 @@ const INK = "#1b1433";
 
 /** Builds the street and the shop. One unit is one metre; the shop front stands at z = 0. */
 /** Distance between two rows, and two columns, in the vending machine. */
-export const ROW = 0.23;
-export const COL = 0.225;
+export const ROW = 0.25;
+export const COL = 0.245;
+/** Its top left corner, seen from the front. */
+export const CORNER = { x: -0.65, y: 1.915 };
 
 export function buildWorld(scene: THREE.Scene, signs: Signs, font: string, light: boolean) {
   const lambert = (map: THREE.Texture, extra: THREE.MeshLambertMaterialParameters = {}) =>
@@ -65,11 +67,19 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string, light
     return g;
   };
   const text = (c: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, color: string, max: number) => {
-    c.fillStyle = color;
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.font = `${size}px ${font}`;
-    c.fillText(s, x, y, max);
+    // Letters without the soft grey edge a browser gives them, so they stay pixels
+    const { width: w, height: h } = c.canvas;
+    const own = paint(w, h, (t) => {
+      t.fillStyle = color;
+      t.textAlign = "center";
+      t.textBaseline = "middle";
+      t.font = `${size}px ${font}`;
+      t.fillText(s, x, y, max);
+      const all = t.getImageData(0, 0, w, h);
+      for (let i = 3; i < all.data.length; i += 4) all.data[i] = all.data[i] > 110 ? 255 : 0;
+      t.putImageData(all, 0, 0);
+    });
+    c.drawImage(own, 0, 0);
   };
   const solid = new THREE.MeshLambertMaterial({ vertexColors: true });
   const figure = (parent: THREE.Object3D, g: THREE.BufferGeometry, [x, y, z]: number[], turn = 0) => {
@@ -85,7 +95,6 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string, light
   const darkWood = lambert(texture(64, 64, planks(["#5e3420", "#67391f", "#542d1a"], "#2f170c", "#44230f")));
   const wall = lambert(texture(64, 64, bricks(["#f0b53a", "#e9aa2d", "#f6c250", "#e39f28"], "#b9791d", "#ffd97a", "#bd7c1c")));
   const redPaint = lambert(texture(48, 48, metal("#c4283d")));
-  const blue = lambert(texture(48, 48, metal("#2f5fe0")));
   const cream = plain("#fff3d6");
   const ink = plain(INK);
   const packs = new Map(
@@ -239,7 +248,10 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string, light
   box(front, [1.7, 0.1, 0.5], [0, 0.0, 0.2], kerb);
 
   // Pavement life
-  const cat = figure(street, voxels(paint(36, 26, paths(catArt)), 0.62, 0.2), [-1.9, 0, 1.5], 0.25);
+  const cat = makeCat(solid);
+  cat.root.userData.target = "cat";
+  const traffic = makeTraffic(solid);
+  street.add(cat.root, traffic.root);
   const crate = (parent: THREE.Object3D, x: number, y: number, z: number, fruit: string, shade: string, turn = 0) => {
     const g = group(parent, x, y, z, turn);
     box(g, [0.8, 0.34, 0.5], [0, 0.17, 0], wood, 1);
@@ -357,85 +369,136 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string, light
 
   // Vending machine, on the left
   const machine = group(room, -4.05, 0, -4.3, 1.12, "machine");
-  box(machine, [1.4, 2.1, 0.5], [0, 1.05, -0.15], blue);
-  box(machine, [0.08, 2.1, 0.3], [-0.66, 1.05, 0.25], blue);
-  box(machine, [0.4, 2.1, 0.3], [0.5, 1.05, 0.25], blue);
-  box(machine, [0.92, 0.32, 0.3], [-0.16, 1.94, 0.25], blue);
-  box(machine, [0.92, 0.17, 0.3], [-0.16, 0.555, 0.25], blue);
-  box(machine, [0.92, 0.14, 0.3], [-0.16, 0.07, 0.25], blue);
-  for (const x of [-0.55, 0.55]) box(machine, [0.18, 0.08, 0.5], [x, 0, 0], ink);
-  plane(machine, 0.92, 1.18, [-0.16, 1.2, 0.106], glow("#ffe9b8"));
-  plane(machine, 0.92, 0.36, [-0.16, 0.3, 0.106], glow("#2a2147"));
-  const coil = new THREE.TorusGeometry(0.1, 0.008, 4, 10);
   const steel = plain("#c5cbd9");
+  const chrome = plain("#eef2fa");
+  const shell = lambert(texture(24, 60, enamel("#2656d6")));
+  const deep = lambert(texture(24, 60, enamel("#1b3a9c")));
+  const edgeZ = 0.4;
+  // The body is a box that is open where the window and the tray are
+  box(machine, [1.5, 2.2, 0.5], [0, 1.18, -0.15], shell);
+  box(machine, [0.1, 2.2, 0.3], [-0.7, 1.18, 0.25], shell);
+  box(machine, [0.41, 2.2, 0.3], [0.545, 1.18, 0.25], shell);
+  box(machine, [0.99, 0.34, 0.3], [-0.155, 2.11, 0.25], shell);
+  box(machine, [0.99, 0.13, 0.3], [-0.155, 0.545, 0.25], shell);
+  box(machine, [0.99, 0.13, 0.3], [-0.155, 0.145, 0.25], shell);
+  box(machine, [1.44, 0.08, 0.7], [0, 0.04, 0], ink);
+  box(machine, [1.56, 0.07, 0.86], [0, 2.31, 0], deep);
+  for (const x of [-0.745, 0.745]) box(machine, [0.03, 2.2, 0.03], [x, 1.18, edgeZ], chrome);
+  for (const y of [0.095, 2.265]) box(machine, [1.5, 0.03, 0.03], [0, y, edgeZ], chrome);
+  // Window: a steel frame, a warm back wall and a light tube on both sides
+  const cx = CORNER.x + 2 * COL;
+  for (const x of [CORNER.x - 0.005, CORNER.x + 4 * COL + 0.005]) {
+    box(machine, [0.035, 1.35, 0.035], [x, 1.265, edgeZ], chrome);
+    box(machine, [0.02, 1.28, 0.02], [x + (x < cx ? 0.03 : -0.03), 1.265, 0.34], glow("#fff9dc")).castShadow = false;
+  }
+  for (const y of [0.6, 1.93]) box(machine, [1.02, 0.035, 0.035], [cx, y, edgeZ], chrome);
+  plane(machine, 0.99, 1.33, [cx, 1.265, 0.106], lit(texture(40, 54, (c, w, h) => {
+    ["#fff4d2", "#ffedc0", "#ffe5ae", "#fbd998"].forEach((color, i) => {
+      c.fillStyle = color;
+      c.fillRect(0, Math.floor((i * h) / 4), w, Math.ceil(h / 4));
+    });
+    c.fillStyle = "#e9bf74";
+    for (let x = 0; x < w; x += 10) c.fillRect(x, 0, 1, h);
+  })));
   const slots = new Map<string, THREE.Mesh>();
   snacks.forEach((p, i) => {
-    const x = -0.16 + ((i % 4) - 1.5) * COL;
-    const y = 1.585 - Math.floor(i / 4) * ROW;
-    const g = voxels(paint(16, 20, (c) => drawPack(c, p.pack)), 0.18, 0.05);
-    figure(machine, g, [x, y, 0.15]);
+    const x = CORNER.x + ((i % 4) + 0.5) * COL;
+    const y = CORNER.y - (Math.floor(i / 4) + 1) * ROW + 0.012;
+    const g = voxels(paint(16, 20, (c) => drawPack(c, p.pack)), 0.2, 0.05);
+    figure(machine, g, [x, y, 0.16]);
     const m = figure(machine, g, [x, y, 0.27]);
     m.userData.target = `snack:${p.code}`;
     slots.set(p.code, m);
-    const c = new THREE.Mesh(coil, steel);
-    c.position.set(x, y + 0.025, 0.36);
-    c.scale.setScalar(0.34);
-    machine.add(c);
     // Price tag with the code
-    plane(machine, 0.12, 0.047, [x, y - 0.02, 0.403], lit(texture(28, 11, (cc, w, h) => {
-      cc.fillStyle = "#ffcb3d";
+    plane(machine, 0.12, 0.05, [x, y - 0.024, 0.397], lit(texture(36, 15, (cc, w, h) => {
+      cc.fillStyle = "#b9791d";
       cc.fillRect(0, 0, w, h);
-      text(cc, p.code, w / 2, h / 2 + 1, 12, INK, w);
+      cc.fillStyle = "#ffd45e";
+      cc.fillRect(0, 0, w, h - 1);
+      text(cc, p.code, w / 2, h / 2 + 1, 15, INK, w);
     })));
   });
-  for (let i = 0; i < 5; i++) box(machine, [0.92, 0.035, 0.28], [-0.16, 1.567 - i * ROW, 0.25], steel);
-  plane(machine, 0.92, 1.18, [-0.16, 1.2, 0.398], new THREE.MeshBasicMaterial({
-    map: texture(32, 40, (c, w, h) => {
+  for (let i = 1; i <= 5; i++) {
+    box(machine, [0.98, 0.012, 0.28], [cx, CORNER.y - i * ROW + 0.004, 0.25], steel);
+    box(machine, [0.98, 0.055, 0.012], [cx, CORNER.y - i * ROW - 0.012, 0.388], steel);
+  }
+  plane(machine, 0.98, 1.31, [cx, 1.265, 0.402], new THREE.MeshBasicMaterial({
+    map: texture(48, 64, (c, w, h) => {
       c.clearRect(0, 0, w, h);
-      c.fillStyle = "#ffffff30";
+      c.fillStyle = "#ffffff26";
       for (let y = 0; y < h; y++) {
-        c.fillRect(26 - Math.floor(y / 2), y, 4, 1);
-        c.fillRect(32 - Math.floor(y / 2), y, 1, 1);
+        c.fillRect(42 - Math.floor(y / 2), y, 5, 1);
+        c.fillRect(50 - Math.floor(y / 2), y, 2, 1);
       }
     }),
     transparent: true,
     depthWrite: false,
   })).raycast = () => {};
-  plane(machine, 0.92, 0.26, [-0.16, 1.94, 0.402], lit(texture(92, 26, (c, w, h) => {
+  // Lit sign
+  box(machine, [1.36, 0.29, 0.05], [0, 2.105, 0.415], ink);
+  plane(machine, 1.32, 0.25, [0, 2.105, 0.442], lit(texture(158, 30, (c, w, h) => {
     c.fillStyle = "#d8293f";
     c.fillRect(0, 0, w, h);
-    c.fillStyle = "#ffcb3d";
-    c.fillRect(1, 1, w - 2, 1);
-    c.fillRect(1, h - 2, w - 2, 1);
-    text(c, signs.snacks, w / 2 + 1, h / 2 + 2, 24, "#7a1424", w - 8);
-    text(c, signs.snacks, w / 2, h / 2 + 1, 24, "#fff8e6", w - 8);
+    c.fillStyle = "#ee4a4f";
+    c.fillRect(0, 0, w, 9);
+    c.fillStyle = "#b01e35";
+    c.fillRect(0, h - 6, w, 6);
+    for (let x = 4; x < w; x += 10) for (const y of [2, h - 4]) {
+      c.fillStyle = (x / 10) % 2 < 1 ? "#fff3b0" : "#ffcb3d";
+      c.fillRect(x, y, 2, 2);
+    }
+    text(c, signs.snacks, w / 2 + 1, h / 2 + 2, 30, "#7a1424", w - 40);
+    text(c, signs.snacks, w / 2, h / 2 + 1, 30, "#fff8e6", w - 40);
+    for (const x of [14, w - 24]) {
+      c.fillStyle = "#ffcb3d";
+      c.fillRect(x + 4, 9, 2, 12);
+      c.fillRect(x - 1, 13, 12, 3);
+      c.fillRect(x + 1, 11, 8, 7);
+    }
   })));
-  plane(machine, 0.32, 1.3, [0.5, 1.3, 0.402], lit(texture(32, 130, (c, w, h) => {
-    c.fillStyle = "#1f3f9e";
+  // Right side: a screen, real buttons, a coin slot and a card reader
+  const px = 0.545;
+  box(machine, [0.33, 1.28, 0.03], [px, 1.26, 0.405], deep);
+  box(machine, [0.27, 0.15, 0.03], [px, 1.79, 0.42], ink);
+  plane(machine, 0.24, 0.12, [px, 1.79, 0.437], lit(texture(44, 22, (c, w, h) => {
+    c.fillStyle = "#0c2a1c";
     c.fillRect(0, 0, w, h);
-    c.fillStyle = "#10251c";
-    c.fillRect(3, 6, 26, 14);
-    text(c, "CODE?", 16, 14, 11, "#6dffb0", 24);
-    ["A", "1", "B", "2", "C", "3", "D", "4"].forEach((k, i) => {
-      const x = 6 + (i % 2) * 12;
-      const y = 22 + Math.floor(i / 2) * 9;
-      c.fillStyle = "#fff3d6";
-      c.fillRect(x, y, 8, 9);
-      c.fillStyle = "#b7a98a";
-      c.fillRect(x, y + 8, 8, 1);
-      text(c, k, x + 4, y + 5, 9, INK, 8);
-    });
-    c.fillStyle = "#c5cbd9";
-    c.fillRect(9, 58, 14, 18);
-    c.fillStyle = INK;
-    c.fillRect(15, 61, 2, 12);
-    c.fillStyle = "#c5cbd9";
-    c.fillRect(5, 86, 22, 9);
-    c.fillStyle = "#43d17c";
-    c.fillRect(7, 90, 18, 2);
+    c.fillStyle = "#103a27";
+    for (let y = 1; y < h; y += 2) c.fillRect(0, y, w, 1);
+    text(c, "CODE?", w / 2, h / 2 + 1, 15, "#6dffb0", w);
   })));
-  const trayFlap = plain("#8d96ad");
-  box(machine, [0.92, 0.03, 0.02], [-0.16, 0.455, 0.4], trayFlap);
+  ["A", "1", "B", "2", "C", "3", "D", "4", "E", "OK"].forEach((k, i) => {
+    const [x, y] = [px - 0.058 + (i % 2) * 0.116, 1.635 - Math.floor(i / 2) * 0.092];
+    const ok = k === "OK";
+    box(machine, [0.098, 0.074, 0.03], [x, y, 0.43], plain(ok ? "#1aa67d" : "#e8dcc0"));
+    plane(machine, 0.09, 0.066, [x, y, 0.4465], lit(texture(18, 14, (c, w, h) => {
+      c.fillStyle = ok ? "#43d17c" : "#fffaf0";
+      c.fillRect(0, 0, w, h);
+      text(c, k, w / 2, h / 2 + 1, 15, INK, w - 2);
+    })));
+  });
+  box(machine, [0.1, 0.13, 0.02], [px - 0.07, 1.09, 0.425], steel);
+  box(machine, [0.014, 0.08, 0.02], [px - 0.07, 1.1, 0.432], ink);
+  box(machine, [0.1, 0.13, 0.03], [px + 0.07, 1.09, 0.425], ink);
+  box(machine, [0.07, 0.02, 0.02], [px + 0.07, 1.12, 0.437], glow("#43d17c"));
+  box(machine, [0.22, 0.13, 0.02], [px, 0.86, 0.425], steel);
+  box(machine, [0.18, 0.08, 0.02], [px, 0.86, 0.431], ink);
+  // Tray with a flap that is half open
+  plane(machine, 0.99, 0.28, [cx, 0.345, 0.106], glow("#171029"));
+  box(machine, [0.98, 0.02, 0.29], [cx, 0.212, 0.25], steel);
+  for (const y of [0.2, 0.485]) box(machine, [1.02, 0.03, 0.035], [cx, y, edgeZ], chrome);
+  // Art: stripes all around the sides, and a giant can
+  for (const s of [-1, 1]) {
+    plane(machine, 0.78, 2.1, [s * 0.752, 1.18, 0], lambert(texture(52, 140, (c, w, h) => {
+      enamel("#2656d6")(c, w, h);
+      ["#fff3d6", "#ffcb3d", "#ff8a3d", "#d8293f"].forEach((color, i) => {
+        c.fillStyle = color;
+        for (let x = 0; x < w; x++) c.fillRect(x, 88 + i * 9 - Math.floor(x / 2), 1, 9);
+      });
+      c.imageSmoothingEnabled = false;
+      c.drawImage(paint(16, 20, (t) => drawPack(t, { shape: "can", icon: "bolt", color: "#d8293f" })), w / 2 - 20, 18, 40, 50);
+    }))).rotation.y = (s * Math.PI) / 2;
+  }
 
   // Shelves at the back
   const shelves = group(room, 0.15, 0, -7.7, 0, "shelf");
@@ -546,7 +609,9 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string, light
     side: THREE.DoubleSide,
   }));
   paper.rotation.x = -0.2;
-  const cashier = figure(till, voxels(paint(24, 24, paths(cashierArt)), 1.0, 0.3), [-0.2, 0.88, -0.72]);
+  const cashier = makeCashier(solid);
+  cashier.root.userData.target = "checkout";
+  room.add(cashier.root);
   const hanging = group(till, 0, 2.7, -0.2);
   box(hanging, [2.1, 0.46, 0.08], [0, 0, 0], ink);
   plane(hanging, 2, 0.4, [0, 0, 0.05], lit(texture(120, 24, (c, w, h) => {
@@ -605,8 +670,8 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string, light
   }
 
   // Everything that stands still becomes a few big meshes
-  const moving = new Set<THREE.Object3D>([hinge, board, sign, ...bulbs, cat, cashier, ...palms, belt, paper]);
+  const moving = new Set<THREE.Object3D>([hinge, board, sign, ...bulbs, cat.root, traffic.root, cashier.root, ...palms, belt, paper]);
   for (const part of [...palms, ...bulbs, board, hinge, sign, machine, shelves, label, till, street, front, room]) bake(part, moving);
 
-  return { hinge, board, machine, slots, belt, beltMap, packShape, solid, bulbs, bulbOn, bulbOff, cat, cashier, palms, printer, paper };
+  return { hinge, board, machine, slots, belt, beltMap, packShape, solid, bulbs, bulbOn, bulbOff, cat, cashier, traffic, palms, printer, paper };
 }

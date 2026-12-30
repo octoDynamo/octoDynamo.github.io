@@ -9,6 +9,7 @@ import { cart, useCart } from "@/lib/cart";
 import type { Lang } from "@/lib/i18n";
 import type { Shop, Station, Target } from "@/lib/shop3d/engine";
 import { play } from "@/lib/sound";
+import { happened } from "@/lib/stats";
 import { askTilt, canTilt } from "@/lib/tilt";
 import { Popup } from "./Popup";
 import { ProjectSheet } from "./ProjectSheet";
@@ -50,6 +51,7 @@ export function Shop3D({ lang, qr, label, children }: { lang: Lang; qr: string[]
     setSnack(null);
     setShown(false);
     clearTimeout(drop.current);
+    if (to !== "street") happened(to === "inside" ? "enter-shop" : `shop-${to}`);
     play(to === "inside" || to === "street" ? "door" : "key");
     void (shop.current?.go(to) ?? Promise.resolve()).then(() => {
       // Somebody may already be on the way to the next place
@@ -69,12 +71,14 @@ export function Shop3D({ lang, qr, label, children }: { lang: Lang; qr: string[]
     if (!project) return;
     setPick(project);
     cart.add(code);
+    happened(`project-${project.slug}`);
     play("scan");
     setShown(true);
   }, []);
 
   const open = useCallback((group: Group, code?: string) => {
     setSnack({ group, code });
+    happened(`snacks-${group}`);
     clearTimeout(drop.current);
     if (!code) return setShown(true);
     shop.current?.vend(code);

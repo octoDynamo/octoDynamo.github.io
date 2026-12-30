@@ -6,6 +6,7 @@ import { dictionaries } from "@/content/dictionary";
 import { certifications, education, jobs, profile, skills, spoken } from "@/content/profile";
 import { projects } from "@/content/projects";
 import { isLang } from "@/lib/i18n";
+import { sharing } from "@/lib/seo";
 
 /** The machine shows everything. A one-page resume shows these. */
 const PICKS = ["grc-ai-analyzer", "ra3d-browser", "multi-agent-assistant", "chat-server"];
@@ -13,7 +14,7 @@ const PICKS = ["grc-ai-analyzer", "ra3d-browser", "multi-agent-assistant", "chat
 export async function generateMetadata({ params }: PageProps<"/[lang]/resume">): Promise<Metadata> {
   const { lang } = await params;
   if (!isLang(lang)) notFound();
-  return { title: dictionaries[lang].resume, description: profile.headline[lang] };
+  return { ...sharing(lang, "/resume/"), title: dictionaries[lang].resume, description: profile.headline[lang] };
 }
 
 export default async function Page({ params }: PageProps<"/[lang]/resume">) {

@@ -9,6 +9,7 @@ import { Sprite } from "@/components/shop/Sprite";
 import { dictionaries } from "@/content/dictionary";
 import { projects } from "@/content/projects";
 import { isLang } from "@/lib/i18n";
+import { sharing } from "@/lib/seo";
 
 const stocked = projects.filter((p) => p.story);
 
@@ -19,7 +20,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/projects/[
   const { lang, slug } = await params;
   const p = stocked.find((x) => x.slug === slug);
   if (!p || !isLang(lang)) notFound();
-  return { title: p.name[lang], description: p.pitch[lang] };
+  return { ...sharing(lang, `/projects/${slug}/`), title: p.name[lang], description: p.pitch[lang] };
 }
 
 export default async function Page({ params }: PageProps<"/[lang]/projects/[slug]">) {

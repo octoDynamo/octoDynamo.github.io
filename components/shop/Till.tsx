@@ -8,6 +8,7 @@ import { cart, useCart } from "@/lib/cart";
 import type { Lang } from "@/lib/i18n";
 import { drawReceipt, receiptLines, saveReceipt, type Line, type Visitor } from "@/lib/receipt";
 import { play } from "@/lib/sound";
+import { happened } from "@/lib/stats";
 import { Receipt } from "./Receipt";
 
 type Props = {
@@ -44,6 +45,7 @@ export function Till({ lang, qr, printer }: Props) {
     });
     setPrinted({ lines, picture });
     play("print");
+    happened(`receipt-${visitor}`);
   }
   function away() {
     printer?.unprint();

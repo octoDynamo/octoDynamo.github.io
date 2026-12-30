@@ -6,7 +6,7 @@ export const profile = {
   email: "mahdiboukhouali@gmail.com",
   links: [
     { label: "GitHub", handle: "octoDynamo", url: "https://github.com/octoDynamo" },
-    { label: "LinkedIn", handle: "mahdiboukhouali", url: "https://linkedin.com/in/mahdiboukhouali" },
+    { label: "LinkedIn", handle: "mahdi-boukhouali", url: "https://www.linkedin.com/in/mahdi-boukhouali" },
     { label: "TryHackMe", handle: "Rr3ed", url: "https://tryhackme.com/p/Rr3ed" },
   ],
   headline: {

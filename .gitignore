@@ -20,6 +20,9 @@
 # production
 /build
 
+# the original photos: they can hold the place they were taken
+/pictures/
+
 # misc
 .DS_Store
 *.pem

@@ -3,11 +3,12 @@ import { snacks } from "@/content/personal";
 import { projects, type Code } from "@/content/projects";
 import { bake } from "./bake";
 import { makeCashier, makeCat, makeTraffic } from "./cast";
+import { makePhotos } from "./photos";
 import {
   bricks, checker, dice, drawPack, enamel, facade, metal, paint, planks, plant, shopWall, sky, slabs, speckle, stripes, texture, voxels,
 } from "./pixels";
 
-export type Signs = { shop: string; open: string; snacks: string; checkout: string; model: string; label: string };
+export type Signs = { shop: string; open: string; snacks: string; checkout: string; model: string; label: string; soon: string };
 
 type Mat = THREE.Material | THREE.Material[];
 const INK = "#1b1433";
@@ -18,8 +19,10 @@ export const ROW = 0.25;
 export const COL = 0.245;
 /** Its top left corner, seen from the front. */
 export const CORNER = { x: -0.65, y: 1.915 };
+/** The light switch. */
+export const SWITCH = { x: -5.09, y: 1.62, z: -2.35 };
 
-export function buildWorld(scene: THREE.Scene, signs: Signs, font: string, light: boolean) {
+export function buildWorld(scene: THREE.Scene, signs: Signs, photoFiles: string[], font: string, light: boolean) {
   const lambert = (map: THREE.Texture, extra: THREE.MeshLambertMaterialParameters = {}) =>
     new THREE.MeshLambertMaterial({ map, ...extra });
   /** One material per colour, so that things of the same colour can be drawn together. */
@@ -30,6 +33,10 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string, light
   const plain = once((color) => new THREE.MeshLambertMaterial({ color }));
   const glow = once((color) => new THREE.MeshBasicMaterial({ color }));
   const lit = (map: THREE.Texture, extra: THREE.MeshBasicMaterialParameters = {}) => new THREE.MeshBasicMaterial({ map, ...extra });
+
+  /** Things that go dark with the lights. */
+  const powered: { mat: THREE.MeshBasicMaterial; color: THREE.Color }[] = [];
+  const wired = (mat: THREE.MeshBasicMaterial) => (powered.push({ mat, color: mat.color.clone() }), mat);
 
   /** A box whose texture keeps its size in metres on every side. */
   function box(parent: THREE.Object3D, [w, h, d]: number[], [x, y, z]: number[], mat: Mat, metres = 0) {
@@ -336,12 +343,13 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string, light
   }
   // Hanging lamps
   const shade = plain("#d8293f");
+  const bulb = wired(new THREE.MeshBasicMaterial({ color: "#fff0b0" }));
   for (const [x, z] of [[-2.4, -2.6], [2.4, -2.6], [0, -5.4]]) {
     box(room, [0.03, 0.5, 0.03], [x, 3.1, z], ink);
     const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.32, 0.26, 8, 1, true), new THREE.MeshLambertMaterial({ color: "#d8293f", side: THREE.DoubleSide }));
     cone.position.set(x, 2.8, z);
     room.add(cone);
-    box(room, [0.16, 0.12, 0.16], [x, 2.7, z], glow("#fff0b0")).castShadow = false;
+    box(room, [0.16, 0.12, 0.16], [x, 2.7, z], bulb).castShadow = false;
     box(room, [0.2, 0.05, 0.2], [x, 2.95, z], shade).castShadow = false;
   }
   // Bunting
@@ -541,7 +549,7 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string, light
   // Model card, framed on the back wall
   const label = group(room, -3.25, 1.72, -7.9, 0, "label");
   box(label, [1.66, 2.1, 0.08], [0, 0, 0], darkWood, 1);
-  plane(label, 1.5, 1.94, [0, 0, 0.05], lit(texture(120, 156, (c, w, h) => {
+  plane(label, 1.5, 1.94, [0, 0, 0.05], wired(lit(texture(120, 156, (c, w, h) => {
     c.fillStyle = "#fffdf5";
     c.fillRect(0, 0, w, h);
     c.fillStyle = "#ffcb3d";
@@ -565,8 +573,8 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string, light
     c.fillStyle = "#ffffff";
     c.fillRect(8, h - 17, 70, 3);
     c.fillRect(8, h - 11, 52, 3);
-  }), { color: "#f2ead8" }));
-  box(label, [0.7, 0.07, 0.12], [0, 1.2, 0.2], glow("#ffcb3d"));
+  }), { color: "#f2ead8" })));
+  box(label, [0.7, 0.07, 0.12], [0, 1.2, 0.2], wired(new THREE.MeshBasicMaterial({ color: "#ffcb3d" })));
 
   // Checkout, on the right
   const till = group(room, 3.05, 0, -4.3, 0, "checkout");
@@ -614,13 +622,13 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string, light
   room.add(cashier.root);
   const hanging = group(till, 0, 2.7, -0.2);
   box(hanging, [2.1, 0.46, 0.08], [0, 0, 0], ink);
-  plane(hanging, 2, 0.4, [0, 0, 0.05], lit(texture(120, 24, (c, w, h) => {
+  plane(hanging, 2, 0.4, [0, 0, 0.05], wired(lit(texture(120, 24, (c, w, h) => {
     c.fillStyle = "#1aa67d";
     c.fillRect(0, 0, w, h);
     c.fillStyle = "#7fe6c6";
     c.fillRect(0, 0, w, 1);
     text(c, signs.checkout, w / 2, h / 2 + 1, 24, "#fff8e6", w - 8);
-  })));
+  }))));
   for (const x of [-0.8, 0.8]) box(hanging, [0.03, 0.6, 0.03], [x, 0.5, 0], ink);
   const belt = group(till, 0, 0, 0);
 
@@ -633,13 +641,37 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string, light
     for (let k = 0; k < 4; k++) figure(fridge, packShape(k % 2 ? "P5" : "P8", 0.42), [-0.48 + k * 0.32, 0.42 + l * 0.55, 0.38]);
   }
   potted(room, -4.5, -6.9, 1.3);
-  potted(room, 4.5, -0.9, 1.2);
+  potted(room, 4.62, -0.6);
   crate(room, -4.4, 0, -1.1, "#ff9330", "#ffb04d", Math.PI / 2);
   crate(room, -4.4, 0.36, -1.1, "#ffd83d", "#ffe98a", Math.PI / 2);
   crate(room, 3.3, 0, -1.1, "#d8293f", "#f0563f", -0.1);
 
+  const photos = makePhotos(room, photoFiles, darkWood, (c, x, y, max) => text(c, signs.soon, x, y, 18, "#ffcb3d", max));
+
+  // The light switch, on the left wall. It is big, because nobody should touch it.
+  const plate = group(room, SWITCH.x, SWITCH.y, SWITCH.z, Math.PI / 2, "switch");
+  box(plate, [0.4, 0.54, 0.05], [0, 0, 0.02], ink);
+  plane(plate, 0.37, 0.51, [0, 0, 0.047], lambert(texture(37, 51, (c, w, h) => {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      c.fillStyle = (x + y) % 12 < 6 ? "#ffcb3d" : INK;
+      c.fillRect(x, y, 1, 1);
+    }
+    c.fillStyle = "#fff8e6";
+    c.fillRect(5, 5, w - 10, h - 10);
+    c.fillStyle = "#d9cdb0";
+    c.fillRect(5, h - 7, w - 10, 2);
+  })));
+  box(plate, [0.12, 0.25, 0.03], [0, -0.03, 0.05], ink);
+  const lever = group(plate, 0, -0.03, 0.06);
+  box(lever, [0.08, 0.07, 0.15], [0, 0, 0.05], plain("#d8293f"));
+  const lampOn = glow("#43d17c");
+  const lampOff = glow("#ff4a3d");
+  const signal = box(plate, [0.06, 0.04, 0.03], [0, 0.16, 0.05], lampOn);
+  signal.castShadow = false;
+
   // ---------------------------------------------------------------- light
-  scene.add(new THREE.HemisphereLight("#e4f3ff", "#a08a7a", light ? 2.1 : 1.7));
+  const daylight = new THREE.HemisphereLight("#e4f3ff", "#a08a7a", light ? 2.1 : 1.7);
+  scene.add(daylight);
   const sun = new THREE.DirectionalLight("#fff0cf", 2.6);
   sun.position.set(-7, 11, 11);
   sun.castShadow = true;
@@ -656,6 +688,7 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string, light
   inside.shadow.bias = -0.002;
   inside.shadow.normalBias = 0.03;
   scene.add(inside, inside.target);
+  const bulbsInside: THREE.Light[] = [inside];
   for (const [x, y, z, color, power] of [
     [-3.1, 1.7, -3.9, "#ffd690", 3.5],
     [-3.2, 2.7, -6.9, "#ffd070", 5],
@@ -667,11 +700,27 @@ export function buildWorld(scene: THREE.Scene, signs: Signs, font: string, light
     const p = new THREE.PointLight(color, power, 7, 1.7);
     p.position.set(x, y, z);
     scene.add(p);
+    // The vending machine and the fridge have their own plug
+    if (y > 2) bulbsInside.push(p);
   }
+  const lamps = [daylight, sun, ...bulbsInside].map((l) => ({ l, full: l.intensity, dark: l === daylight ? 0.09 : l === sun ? 0.07 : 0 }));
+  const [day, night] = [daylight.color.clone(), new THREE.Color("#7f95ff")];
+  /** 1 is a shop that is open, 0 is a shop where somebody touched the switch. */
+  function setLight(k: number) {
+    for (const { l, full, dark } of lamps) l.intensity = full * (dark + (1 - dark) * k);
+    daylight.color.lerpColors(night, day, k);
+    for (const { mat, color } of powered) mat.color.copy(color).multiplyScalar(0.06 + 0.94 * k);
+    photos.light(0.06 + 0.94 * k);
+  }
+  function setLever(on: boolean) {
+    lever.rotation.x = on ? -0.55 : 0.55;
+    signal.material = on ? lampOn : lampOff;
+  }
+  setLever(true);
 
   // Everything that stands still becomes a few big meshes
-  const moving = new Set<THREE.Object3D>([hinge, board, sign, ...bulbs, cat.root, traffic.root, cashier.root, ...palms, belt, paper]);
-  for (const part of [...palms, ...bulbs, board, hinge, sign, machine, shelves, label, till, street, front, room]) bake(part, moving);
+  const moving = new Set<THREE.Object3D>([hinge, board, sign, ...bulbs, cat.root, traffic.root, cashier.root, ...palms, belt, paper, lever, signal]);
+  for (const part of [...palms, ...bulbs, board, hinge, sign, machine, shelves, label, till, plate, street, front, room]) bake(part, moving);
 
-  return { hinge, board, machine, slots, belt, beltMap, packShape, solid, bulbs, bulbOn, bulbOff, cat, cashier, traffic, palms, printer, paper };
+  return { hinge, board, machine, slots, belt, beltMap, packShape, solid, bulbs, bulbOn, bulbOff, cat, cashier, traffic, palms, printer, paper, photos, setLight, setLever };
 }

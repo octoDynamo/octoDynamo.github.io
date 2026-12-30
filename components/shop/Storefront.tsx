@@ -5,10 +5,10 @@ import type { Lang } from "@/lib/i18n";
 import { ModelCardBody } from "./ModelCard";
 import { Shop3D } from "./Shop3D";
 
-export function Storefront({ lang, qr }: { lang: Lang; qr: string[] }) {
+export function Storefront({ lang, qr, photos }: { lang: Lang; qr: string[]; photos: string[] }) {
   const d = dictionaries[lang];
   return (
-    <Shop3D lang={lang} qr={qr} label={<ModelCardBody lang={lang} />}>
+    <Shop3D lang={lang} qr={qr} photos={photos} label={<ModelCardBody lang={lang} />}>
       <div className="intro">
         <div>
           <h1>{profile.name}</h1>

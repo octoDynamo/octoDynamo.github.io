@@ -2,6 +2,7 @@
 
 import { dictionaries } from "@/content/dictionary";
 import type { Lang } from "@/lib/i18n";
+import { setMotion, useCalm, useReduced } from "@/lib/motion";
 import { setSound, toggleSound, useSound, useSoundAsked } from "@/lib/sound";
 
 export function SoundButton({ lang, className }: { lang: Lang; className?: string }) {
@@ -17,17 +18,30 @@ export function SoundButton({ lang, className }: { lang: Lang; className?: strin
   );
 }
 
+/** Only for devices that ask for less movement. Everybody else has nothing to choose. */
+export function MotionButton({ lang, className }: { lang: Lang; className?: string }) {
+  const d = dictionaries[lang];
+  const reduced = useReduced();
+  const calm = useCalm();
+  if (!reduced) return null;
+  return <button type="button" className={className} aria-pressed={!calm} onClick={() => setMotion(calm)}>{calm ? d.motionOff : d.motionOn}</button>;
+}
+
 /** Asks once. A browser only plays sound after a tap, and nobody likes a surprise at work. */
 export function SoundAsk({ lang }: { lang: Lang }) {
   const asked = useSoundAsked();
+  const calm = useCalm();
   const d = dictionaries[lang].soundAsk;
   if (asked) return null;
   return (
     <div className="soundask" role="group" aria-label={d.title}>
       <h2>{d.title}</h2>
-      <p>{d.text}</p>
+      <p>{d.text}{calm && ` ${d.still}`}</p>
       <p className="actions">
-        <button type="button" className="btn red" onClick={() => setSound(true)}>{d.yes}</button>
+        <button type="button" className="btn red" onClick={() => {
+          setSound(true);
+          if (calm) setMotion(true);
+        }}>{d.yes}</button>
         <button type="button" className="btn" onClick={() => setSound(false)}>{d.no}</button>
       </p>
     </div>

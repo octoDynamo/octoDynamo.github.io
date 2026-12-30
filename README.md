@@ -15,6 +15,7 @@ npm run dev
 | Project numbers, charts and screenshots | `content/details.ts`, images in `public/projects` |
 | Long explanations, code excerpts and lessons | `content/deep.ts` |
 | "Try it yourself" demos | `components/demos`, `lib/demos` |
+| The three pictures on the right wall | photos in a folder `pictures`, then `npm run pictures`; captions in `content/pictures.ts` |
 | The 3D shop | `lib/shop3d/world.ts` (what is in it), `lib/shop3d/engine.ts` (camera and clicks) |
 | Interface text | `content/dictionary.ts` |
 

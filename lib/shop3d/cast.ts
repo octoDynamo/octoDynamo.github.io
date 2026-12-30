@@ -117,6 +117,18 @@ export function makeCashier(material: THREE.Material) {
     head.add(m);
   }
 
+  // What pops up over his head when he has had enough
+  const steam = add(new Blocks()
+    .box(-7, 1, 0, 5, 2, 2, "#ff3b30").box(-3, 1, 0, 2, 6, 2, "#ff3b30")
+    .box(2, 1, 0, 5, 2, 2, "#ff3b30").box(1, 1, 0, 2, 6, 2, "#ff3b30")
+    .box(-7, -3, 0, 5, 2, 2, "#ff3b30").box(-3, -7, 0, 2, 6, 2, "#ff3b30")
+    .box(2, -3, 0, 5, 2, 2, "#ff3b30").box(1, -7, 0, 2, 6, 2, "#ff3b30"), 14, 28, 6, head);
+  const frown = add(new Blocks()
+    .box(-8, 17, 9, 2, 1, 1, look.hair).box(-6, 16, 9, 2, 1, 1, look.hair).box(-4, 15, 9, 3, 1, 1, look.hair)
+    .box(6, 17, 9, 2, 1, 1, look.hair).box(4, 16, 9, 2, 1, 1, look.hair).box(1, 15, 9, 3, 1, 1, look.hair)
+    .box(-3, 4, 9, 6, 2, 1, "#3a1512").box(-2, 5, 10, 4, 1, 1, "#ffffff"), 0, 0, 0, head);
+  steam.visible = frown.visible = false;
+
   const home: Spot = { x: 2.85, z: -5.02, face: 0 };
   root.position.set(home.x, 0, home.z);
   let spot = home;
@@ -124,6 +136,9 @@ export function makeCashier(material: THREE.Material) {
   let run = false;
   let rest = 5;
   let waving = 0;
+  let pressing = 0;
+  let raging = 0;
+  let arrive: (() => void) | null = null;
   let stride = 0;
   let walk = 0;
 
@@ -131,12 +146,29 @@ export function makeCashier(material: THREE.Material) {
     root,
     walking: () => route.length > 0,
     wave: () => void (waving = 1.7),
-    /** Walks there, around the end of the counter if it is in the way. */
-    send(to: Spot, hurry: boolean) {
+    /** Reaches out to the wall in front of him. */
+    press: () => void (pressing = 0.7),
+    rage: () => void (raging = 2.6),
+    turn: (face: number) => void (spot = { ...spot, face }),
+    /** Stands there at once, for visitors who do not want movement. */
+    put(to: Spot, angry = false) {
+      root.position.set(to.x, 0, to.z);
+      root.rotation.y = to.face;
+      steam.visible = frown.visible = angry;
+    },
+    /** Walks there, around the end of the counter and the vending machine if they are in the way. */
+    send(to: Spot, hurry: boolean, then: (() => void) | null = null) {
       const { x, z } = root.position;
-      const cross = z > -4.9 !== to.z > -4.9 && (x > 0.9 || to.x > 0.9);
-      route = cross ? [{ x: 0.75, z: -5.35, face: 0 }, to] : [to];
+      const counter = z > -4.9 !== to.z > -4.9 && (x > 0.9 || to.x > 0.9);
+      const corner = (s: { x: number; z: number }) => s.x < -2.6 && s.z > -3.4;
+      const machine = corner({ x, z }) !== corner(to);
+      const turns: Spot[] = [];
+      if (counter) turns.push({ x: 0.75, z: -5.35, face: 0 });
+      if (machine) turns.push({ x: -1.9, z: -3.1, face: 0 });
+      if (corner({ x, z })) turns.reverse();
+      route = [...turns, to];
       run = hurry;
+      arrive = then;
     },
     home,
     /** `stroll` picks where to go next when there is nothing to do. */
@@ -152,7 +184,12 @@ export function makeCashier(material: THREE.Material) {
         if (far <= step) {
           at.set(next.x, 0, next.z);
           route.shift();
-          if (!route.length) rest = 4 + Math.random() * 4;
+          if (!route.length) {
+            rest = 4 + Math.random() * 4;
+            const then = arrive;
+            arrive = null;
+            then?.();
+          }
         } else if (Math.abs(around(face - root.rotation.y)) < 1) at.set(at.x + (dx / far) * step, 0, at.z + (dz / far) * step);
         spot = next;
       } else {
@@ -182,11 +219,31 @@ export function makeCashier(material: THREE.Material) {
         arms[0].rotation.x *= 1 - up;
         arms[0].rotation.z = -2.5 * up + Math.sin(time * 13) * 0.28 * up;
       }
+      if (pressing > 0) {
+        pressing -= dt;
+        const out = Math.min(1, pressing * 6, (0.7 - pressing) * 6);
+        arms[1].rotation.x = arms[1].rotation.x * (1 - out) - 1.75 * out;
+      }
+      const angry = raging > 0;
+      steam.visible = frown.visible = angry;
+      if (angry) {
+        raging -= dt;
+        steam.scale.setScalar(1 + Math.sin(time * 16) * 0.16);
+        // Both fists up, and a stamping foot
+        arms.forEach((a, i) => {
+          a.rotation.x = -2.2 + Math.sin(time * 24 + i * Math.PI) * 0.35;
+          a.rotation.z = (i ? 1 : -1) * 0.25;
+        });
+        legs[0].rotation.x = -Math.max(0, Math.sin(time * 13)) * 0.6;
+        body.position.y = Math.abs(Math.sin(time * 13)) * 0.035;
+      }
+      body.rotation.z = angry ? Math.sin(time * 38) * 0.022 : 0;
       // He looks at you when you are in front of him
       const turn = around(Math.atan2(eye.x - at.x, eye.z - at.z) - root.rotation.y);
       const goal = !next && Math.abs(turn) < 1.5 ? THREE.MathUtils.clamp(turn, -0.8, 0.8) : 0;
       head.rotation.y += (goal - head.rotation.y) * (1 - Math.exp(-dt * 5));
       head.rotation.x = Math.sin(time * 0.9) * 0.03;
+      head.rotation.z = angry ? Math.sin(time * 21) * 0.09 : 0;
       lids.visible = time % 3.7 < 0.13;
     },
   };

@@ -75,7 +75,7 @@ export function setSound(to: boolean) {
 export const toggleSound = () => setSound(!on);
 
 /** A sound source that starts now, or a little later, and cleans up after itself. */
-function voice(from: "noise" | OscillatorType, start: number, length: number, loud: [number, number][], out: AudioNode = master) {
+function voice(from: "noise" | OscillatorType, start: number, length: number, loud: [number, number][], out: AudioNode | AudioParam = master) {
   const c = ctx!;
   const at = c.currentTime + start;
   const gain = c.createGain();
@@ -90,7 +90,9 @@ function voice(from: "noise" | OscillatorType, start: number, length: number, lo
     source = c.createOscillator();
     source.type = from;
   }
-  source.connect(gain).connect(out);
+  source.connect(gain);
+  if (out instanceof AudioParam) gain.connect(out);
+  else gain.connect(out);
   source.start(at);
   source.stop(at + length + 0.05);
   return { source, gain, at };
@@ -168,6 +170,41 @@ function talk() {
     (source as OscillatorNode).frequency.setValueAtTime(115 + Math.random() * 45, at);
   }
 }
+/**
+ * No words left, only a grumble through the nose: "hrm! hrm! HRRRMMM".
+ * The steps in the wave make it rough, like an old game with too little memory.
+ */
+let stairs: Float32Array<ArrayBuffer> | null = null;
+function angry() {
+  stairs ??= new Float32Array(257).map((_, i) => Math.round((i / 128 - 1) * 4) / 4);
+  const nose = ctx!.createGain();
+  nose.connect(master);
+  const crush = ctx!.createWaveShaper();
+  crush.curve = stairs;
+  for (const [freq, q, level] of [[290, 3, 1.5], [860, 5, 1.1], [2100, 5, 0.4]]) {
+    const g = ctx!.createGain();
+    g.gain.value = level;
+    g.connect(nose);
+    crush.connect(filter("bandpass", freq, q, g));
+  }
+  for (const [start, length, pitch, level] of [[0, 0.19, 1.05, 0.7], [0.3, 0.19, 1.15, 0.75], [0.62, 1.05, 1.3, 0.95]]) {
+    // The throat opens and closes some thirty times a second
+    const growl = ctx!.createGain();
+    growl.gain.value = 0.68;
+    growl.connect(crush);
+    const flutter = voice("square", start, length, [[0.01, 0.32], [1, 0.32]], growl.gain);
+    (flutter.source as OscillatorNode).frequency.setValueAtTime(31, flutter.at);
+    const { source, at } = voice("sawtooth", start, length, [[0.1, level], [0.7, level], [1, 0.0001]], growl);
+    bend((source as OscillatorNode).frequency, at, length, [[0, 118 * pitch], [0.25, 152 * pitch], [1, 78 * pitch]]);
+    voice("noise", start, 0.09, [[0.2, 0.12], [1, 0.0001]], filter("bandpass", 1300, 1, nose)); // the "h"
+  }
+}
+/** A big old switch. */
+const click = (side: number) => {
+  const out = beside(side, master);
+  voice("noise", 0, 0.03, [[0.05, 0.5], [1, 0.0001]], filter("bandpass", 2300, 1.4, out));
+  voice("noise", 0.05, 0.05, [[0.05, 0.45], [1, 0.0001]], filter("bandpass", 900, 1.6, out));
+};
 const step = () => voice("noise", 0, 0.05, [[0.1, 0.16], [1, 0.0001]], filter("lowpass", 520, 1, master));
 
 const sounds = {
@@ -186,6 +223,8 @@ const sounds = {
     for (let i = 0; i < 14; i++) tone(i % 2 ? 210 : 250, i * 0.09, 0.05);
   },
   talk,
+  angry,
+  click,
   step,
   meow,
   car,

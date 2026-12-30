@@ -2,10 +2,11 @@ import * as THREE from "three";
 import { snacks } from "@/content/personal";
 import type { Code } from "@/content/projects";
 import type { Sound } from "@/lib/sound";
-import { buildWorld, COL, CORNER, ROW, type Signs } from "./world";
+import { ROW_OF_PHOTOS } from "./photos";
+import { buildWorld, COL, CORNER, ROW, SWITCH, type Signs } from "./world";
 
-export type Station = "street" | "inside" | "machine" | "shelf" | "label" | "checkout";
-export type Target = "door" | "cat" | Exclude<Station, "street" | "inside"> | `product:${Code}` | `snack:${string}`;
+export type Station = "street" | "inside" | "machine" | "shelf" | "label" | "checkout" | "photos";
+export type Target = "door" | "cat" | "switch" | `photo:${number}` | Exclude<Station, "street" | "inside"> | `product:${Code}` | `snack:${string}`;
 
 type Shot = { from: [number, number, number]; to: [number, number, number]; fov: number; look: [number, number] };
 
@@ -17,6 +18,8 @@ const shots: Record<Station, Shot> = {
   shelf: { from: [0.15, 1.55, -5.1], to: [0.15, 1.28, -7.7], fov: 58, look: [0.35, 0.2] },
   label: { from: [-3.2, 1.72, -5.7], to: [-3.25, 1.7, -7.9], fov: 58, look: [0.3, 0.2] },
   checkout: { from: [2.75, 1.85, -1.55], to: [3.0, 1.55, -4.4], fov: 60, look: [0.35, 0.2] },
+  // How far away is worked out from the screen
+  photos: { from: [2.6, ROW_OF_PHOTOS.y, ROW_OF_PHOTOS.z], to: [ROW_OF_PHOTOS.x, ROW_OF_PHOTOS.y, ROW_OF_PHOTOS.z], fov: 46, look: [0.22, 0.14] },
 };
 
 /** Steps back to see the whole thing: on a wide screen, and on a phone. */
@@ -34,7 +37,14 @@ const anchors: Record<string, [number, number, number]> = {
   label: [-3.25, 2.95, -7.8],
   checkout: [3.05, 2.05, -4.5],
   cashier: [1.35, 2.25, -5],
+  photos: [5, 2.62, ROW_OF_PHOTOS.z],
+  switch: [SWITCH.x, SWITCH.y + 0.5, SWITCH.z],
 };
+/** These stay at the edge of the screen while they are beside you, so you know there is something there. */
+const edges = ["photos", "switch"];
+/** Every how many times somebody turns off the light he loses his temper. */
+const PATIENCE = 3;
+const atSwitch = { x: -4.42, z: -2.35, face: -Math.PI / 2 };
 
 /** Where the cashier goes when you look at something: beside it, facing you. */
 const beside: Partial<Record<Station, { x: number; z: number; face: number }>> = {
@@ -57,7 +67,7 @@ export type Shop = ReturnType<typeof createShop>;
 
 export function createShop(
   canvas: HTMLCanvasElement,
-  opts: { signs: Signs; font: string; calm: boolean; light: boolean; onPick: (t: Target) => void; onNoise: (name: Sound, side?: number, soon?: number) => void; onLost: () => void },
+  opts: { signs: Signs; photos: string[]; font: string; calm: boolean; light: boolean; onPick: (t: Target) => void; onNoise: (name: Sound, side?: number, soon?: number) => void; onLost: () => void; /** The light went off, he scolds you (0, 1, 2), or it is over. */ onLight: (what: "off" | number | null) => void },
 ) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
   renderer.shadowMap.enabled = true;
@@ -68,7 +78,7 @@ export function createShop(
   renderer.toneMapping = THREE.NeutralToneMapping;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#4aa9f5");
-  const world = buildWorld(scene, opts.signs, opts.font, opts.light);
+  const world = buildWorld(scene, opts.signs, opts.photos, opts.font, opts.light);
   const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 120);
 
   let station: Station = "street";
@@ -89,6 +99,13 @@ export function createShop(
   const tilt = { on: false, yaw: 0, pitch: 0, yaw0: NaN, pitch0: NaN };
   /** Extra coarseness for a phone that cannot keep up. */
   let relief = 1;
+  /** The joke with the light switch. */
+  const power = { on: true, now: 1, count: 0, step: "idle" as "idle" | "notice" | "run" | "press" | "scold", left: 0 };
+  /** The picture you look at, or all three. */
+  let photo: number | null = null;
+  let sweep: { start: number; p: THREE.Vector3; a: THREE.Vector3 } | null = null;
+  /** His words over his head, wherever he is. */
+  const spots: typeof anchors = { ...anchors, grumble: [0, 0, 0] };
   const falling: { mesh: THREE.Mesh; start: number; x: number; y: number }[] = [];
   const labels = new Map<string, HTMLElement>();
 
@@ -104,6 +121,16 @@ export function createShop(
       if (need > p.z) p.z = Math.min(need, 15);
     } else if (s === "inside") {
       if (ratio < 1) f = 92;
+    } else if (s === "photos") {
+      const one = photo === null ? null : world.photos.frames[photo];
+      const [w, h] = one ? [one.w + 0.16, one.h + 0.16] : [ROW_OF_PHOTOS.w, ROW_OF_PHOTOS.h];
+      const half = Math.tan(THREE.MathUtils.degToRad(f / 2));
+      // Leave room for the buttons above and below
+      const [above, below] = height <= 500 ? [58, 56] : [84, 92];
+      const far = Math.max(h / (2 * half * (1 - (above + below) / height)), w / (2 * half * ratio * 0.94));
+      a.y -= ((below - above) / height) * far * half;
+      if (one) a.z = one.group.position.z;
+      p.set(a.x - far, a.y, a.z);
     } else p.sub(a).multiplyScalar(pull[s]?.[ratio < 1 ? 1 : 0] ?? 1).add(a);
     return { p, a, f };
   }
@@ -116,7 +143,7 @@ export function createShop(
     const near = !flight && (station === "machine" || station === "checkout");
     const pixel = (near ? clamp(width / 1366, 1, 2) : width < 700 ? 1.35 : clamp(width / 1000, 1.25, 2.4)) * relief;
     // A receipt has small print, so then the picture gets sharp
-    renderer.setPixelRatio(slip?.near ? Math.min(window.devicePixelRatio, 2) : 1 / pixel);
+    renderer.setPixelRatio(slip?.near || (!flight && station === "photos") ? Math.min(window.devicePixelRatio, 2) : 1 / pixel);
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     if (!flight) {
@@ -148,6 +175,8 @@ export function createShop(
       }
       if (station === "street") return found === "door" || found === "cat" ? found : null;
       if (found === "door") return "door";
+      if (found === "switch") return station === "inside" ? found : null;
+      if (found.startsWith("photo:")) return station === "photos" ? (found as Target) : "photos";
       if (found.startsWith("snack:")) return station === "machine" ? (found as Target) : "machine";
       if (found.startsWith("product:")) {
         // From across the room a product means its shelf or machine
@@ -216,7 +245,8 @@ export function createShop(
     if (t === "cat") {
       world.cat.meow(true);
       opts.onNoise("meow", -0.2);
-    } else if (t) {
+    } else if (t === "switch") flip();
+    else if (t) {
       if (t === "checkout") world.cashier.wave();
       opts.onPick(t);
     }
@@ -315,6 +345,67 @@ export function createShop(
     resize();
   }
 
+  /** Somebody touches the switch. */
+  function flip() {
+    opts.onNoise("click", -0.5);
+    // Turn to it, so that nobody misses what happens next
+    if (station === "inside") {
+      // A narrow screen has to turn further to have him in the middle
+      turn.tx = width < height ? 1.08 : 0.74;
+      turn.ty = -0.05;
+      if (tilt.on) [tilt.yaw0, tilt.pitch0] = [tilt.yaw - turn.tx, tilt.pitch - turn.ty];
+    }
+    if (power.step !== "idle") return; // he is already on his way
+    power.on = false;
+    power.step = "notice";
+    power.left = 0.9;
+    world.setLever(false);
+    opts.onLight("off");
+  }
+  function mind(dt: number) {
+    const { cashier } = world;
+    const bright = station === "street" || power.on ? 1 : 0;
+    if (power.now !== bright) {
+      power.now += (bright - power.now) * (opts.calm ? 1 : 1 - Math.exp(-dt * 16));
+      if (Math.abs(bright - power.now) < 0.004) power.now = bright;
+      world.setLight(power.now);
+    }
+    if (power.step === "idle" || (power.left -= dt) > 0) return;
+    if (power.step === "notice") {
+      power.step = "run";
+      power.left = Infinity;
+      const arrived = () => {
+        power.step = "press";
+        power.left = 0.35;
+        cashier.press();
+      };
+      if (opts.calm) {
+        cashier.put(atSwitch);
+        arrived();
+      } else cashier.send(atSwitch, true, arrived);
+    } else if (power.step === "press") {
+      const mood = power.count++ % PATIENCE;
+      const angry = mood === PATIENCE - 1;
+      power.on = true;
+      power.step = "scold";
+      power.left = angry ? 4 : 3;
+      world.setLever(true);
+      opts.onNoise("click", -0.5);
+      opts.onNoise(angry ? "angry" : "talk");
+      if (opts.calm) cashier.put({ ...atSwitch, face: 1.1 }, angry);
+      else {
+        cashier.turn(1.1);
+        if (angry) cashier.rage();
+      }
+      opts.onLight(mood);
+    } else if (power.step === "scold") {
+      power.step = "idle";
+      opts.onLight(null);
+      if (opts.calm) cashier.put(cashier.home);
+      else cashier.send(beside[station] ?? cashier.home, false);
+    }
+  }
+
   const v = new THREE.Vector3();
   let slow = 0;
   /** Seconds until the next meow, horn and footstep. */
@@ -352,6 +443,13 @@ export function createShop(
         done();
       }
     }
+    if (sweep && !flight) {
+      const k = ease(clamp((now - sweep.start) / (opts.calm ? 1 : 700), 0, 1));
+      const goal = placed(station);
+      pos.lerpVectors(sweep.p, goal.p, k);
+      aim.lerpVectors(sweep.a, goal.a, k);
+      if (k >= 1) sweep = null;
+    }
     const swinging = Math.abs(doorGoal - door) > 0.004;
     if ((swinging && !opts.light) || (settled && !swinging) || falling.some((f) => now - f.start < 2000)) renderer.shadowMap.needsUpdate = true;
     settled = swinging;
@@ -375,13 +473,13 @@ export function createShop(
       });
       if (honk > 0 && (honk -= dt) <= 0) opts.onNoise("horn", (Math.random() - 0.5) * 0.8);
       world.cashier.update(dt, time, pos, () => {
-        if (station !== "inside" && station !== "street") return null;
+        if (power.step !== "idle" || (station !== "inside" && station !== "street")) return null;
         const { home, root } = world.cashier;
         // Every second walk leads back to the counter
         return root.position.distanceToSquared(v.set(home.x, 0, home.z)) > 0.1 ? home : rounds[round++ % rounds.length];
       });
       if (world.cashier.walking() && station !== "street" && (pace -= dt) < 0) {
-        pace = 0.42;
+        pace = power.step === "run" ? 0.21 : 0.42;
         opts.onNoise("step");
       }
       world.beltMap.offset.x = -((time * 0.6) % 1);
@@ -389,6 +487,9 @@ export function createShop(
       const step = Math.floor(time * 3);
       world.bulbs.forEach((b, i) => ((b.children[0] as THREE.Mesh).material = (i + step) % 4 ? world.bulbOn : world.bulbOff));
     }
+    mind(dt);
+    world.photos.approach(station === "photos" && !flight, now);
+    world.photos.update(now, opts.calm);
     for (const f of falling) {
       const t = opts.calm ? 9 : (now - f.start) / 1000;
       const m = f.mesh;
@@ -419,14 +520,27 @@ export function createShop(
     moveSlip(now);
     renderer.render(scene, camera);
 
+    const { x: hx, z: hz } = world.cashier.root.position;
+    spots.grumble = [hx, 2.42, hz];
     for (const [name, el] of labels) {
-      v.set(...anchors[name]).project(camera);
-      const seen = v.z < 1 && (name === "cashier" || Math.abs(v.x) < 1.05) && Math.abs(v.y) < 1.05;
+      v.set(...spots[name]).project(camera);
+      const speech = name === "cashier" || name === "grumble";
+      const edge = edges.includes(name);
+      const busy = name === "switch" && power.step !== "idle";
+      const seen = !busy && v.z < 1 && (speech || edge || Math.abs(v.x) < 1.05) && Math.abs(v.y) < 1.05;
       el.style.visibility = seen ? "visible" : "hidden";
       if (!seen) continue;
       let x = ((v.x + 1) / 2) * width;
-      if (name === "cashier") x = clamp(x, el.offsetWidth / 2 + 14, width - el.offsetWidth / 2 - 14);
-      el.style.transform = `translate(-50%, -50%) translate(${Math.round(x)}px, ${Math.round(((1 - v.y) / 2) * height)}px)`;
+      let y = ((1 - v.y) / 2) * height;
+      if (speech || edge) {
+        const room = el.offsetWidth / 2 + (edge ? 22 : 14);
+        const free = clamp(x, room, width - room);
+        if (edge) el.dataset.edge = free > x ? "left" : free < x ? "right" : "";
+        // At the edge it moves down, away from the name of the vending machine
+        if (name === "switch") y += (height * 0.58 - y) * clamp((free - x) / 90, 0, 1);
+        x = free;
+      }
+      el.style.transform = `translate(-50%, -50%) translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     }
   }
   let street = 0.13;
@@ -478,10 +592,12 @@ export function createShop(
       renderer.setAnimationLoop(on ? frame : null);
     },
     go(to: Station) {
+      photo = null;
       const throughDoor = (station === "street") !== (to === "street");
       station = to;
+      sweep = null;
       dropSlip();
-      if (!opts.calm) {
+      if (!opts.calm && power.step === "idle") {
         const { cashier } = world;
         cashier.send(beside[to] ?? cashier.home, to !== "inside" && to !== "street");
         if (to === "inside" || to === "checkout") cashier.wave();
@@ -507,6 +623,24 @@ export function createShop(
           },
         };
       });
+    },
+    flip,
+    /** Movement on or off, while the shop is open. */
+    setCalm(to: boolean) {
+      if (to === opts.calm) return;
+      opts.calm = to;
+      if (to) return;
+      // Leave no still pose behind
+      if (power.step === "idle") world.cashier.send(beside[station] ?? world.cashier.home, true);
+    },
+    /** Goes up to one picture, or back to all three. */
+    show(which: number | null) {
+      if (station !== "photos") return;
+      photo = which;
+      turn.tx = turn.ty = 0;
+      zoom.goal = 1;
+      // No new sharpness in between: the pictures are already there
+      sweep = { start: performance.now(), p: pos.clone(), a: aim.clone() };
     },
     track(name: string, el: HTMLElement | null) {
       if (el) labels.set(name, el);
@@ -541,6 +675,7 @@ export function createShop(
       canvas.removeEventListener("pointerup", up);
       canvas.removeEventListener("pointercancel", up);
       canvas.removeEventListener("wheel", wheel);
+      world.photos.dispose();
       scene.traverse((o) => {
         const m = o as THREE.Mesh;
         m.geometry?.dispose();

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { dictionaries } from "@/content/dictionary";
 import type { Lang } from "@/lib/i18n";
-import { SoundButton } from "./Sound";
+import { MotionButton, SoundButton } from "./Sound";
 
 export function Header({ lang }: { lang: Lang }) {
   const d = dictionaries[lang];
@@ -17,6 +17,7 @@ export function Header({ lang }: { lang: Lang }) {
         <Link href={`/${lang}`}>{d.market}</Link>
         <Link href={`/${lang}/resume`}>{d.resume}</Link>
         <span className="gap" />
+        <MotionButton lang={lang} className="motion" />
         <SoundButton lang={lang} />
         <Link href={path} lang={other} hrefLang={other} aria-label={d.otherLang}>
           {other.toUpperCase()}
